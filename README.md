@@ -1,4 +1,4 @@
-# SkySpeak: Premium Weather Chat
+# SkySpeak: Weather Chat
 
 *(formerly Weatherly — the repo and Kotlin package name still say `weatherly`)*
 

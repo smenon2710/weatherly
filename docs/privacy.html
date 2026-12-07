@@ -30,10 +30,10 @@
 <body>
 
 <h1>Privacy Policy — SkySpeak</h1>
-<p class="updated">Last updated: December 6, 2026</p>
+<p class="updated">Last updated: December 7, 2026</p>
 
 <p>
-  SkySpeak: Premium Weather Chat ("SkySpeak", "the app") is a weather application
+  SkySpeak: Weather Chat ("SkySpeak", "the app") is a weather application
   developed by an independent solo developer. This policy explains what data the
   app accesses, how it is used, and who it is shared with. SkySpeak has no backend
   server of its own — it is a purely client-side app that talks directly to the
@@ -64,6 +64,11 @@
     <td>From version 1.0.17, no — on phones with on-device AI, the AI model runs on your phone and nothing you type leaves it. Only if you enter your own OpenRouter key in Settings (on phones without on-device AI) is the question sent to OpenRouter, with your current forecast and the place name. Version 1.0.16 and earlier send AI questions to OpenRouter. Quick-suggestion answers and simple everyday questions are always answered on your phone (see below)</td>
   </tr>
   <tr>
+    <td>Usage and diagnostic information about the on-device AI</td>
+    <td>From version 1.0.17, the app uses Google's ML Kit library to run the AI model built into your phone. ML Kit sends Google diagnostic and usage information about it, for diagnostics and usage analytics</td>
+    <td>Yes — to Google: your phone's make, model and Android version, the app's name and version, an identifier for this installation of the app (Google says it is not intended to identify you or your device), the configured languages, and technical figures such as how long a request took, the size of the request and the answer, and error codes. Google's list does not include the text of your questions or the answers (see "Third-party services" below)</td>
+  </tr>
+  <tr>
     <td>Unit preference, saved places, forecast cache</td>
     <td>To remember your settings and show data instantly on next open</td>
     <td>No — stored on your device (see "Data stored on your device" below)</td>
@@ -71,8 +76,9 @@
 </table>
 
 <p>
-  SkySpeak does not require an account, does not use analytics or crash-reporting
-  SDKs, and does not contain advertising of any kind.
+  SkySpeak does not require an account and does not contain advertising of any kind.
+  It has no analytics or crash-reporting SDKs of its own; the only usage information
+  that leaves your phone is the ML Kit diagnostics described above.
 </p>
 
 <h2>Background location access</h2>
@@ -150,6 +156,14 @@
     "Current location"); version 1.0.16 and earlier also looked up the name for them.
   </li>
   <li>
+    <strong>Google (ML Kit)</strong> — from version 1.0.17, the library the app uses to run
+    the AI model built into your phone sends Google the diagnostic and usage information
+    listed in the table above, encrypted in transit; Google says it does not pass this data
+    to third parties. It is sent by the library itself, and the app has no setting to turn
+    it off. Google's list does not include the text of your chat. See
+    <a href="https://developers.google.com/ml-kit/android-data-disclosure" target="_blank" rel="noopener">Google's ML Kit data disclosure</a>.
+  </li>
+  <li>
     <strong><a href="https://openrouter.ai" target="_blank" rel="noopener">OpenRouter</a></strong>
     — optional, only if you enter your own OpenRouter key in Settings. From version
     1.0.17 the AI chat uses the AI model built into your phone (Google's Gemini Nano,
@@ -208,7 +222,7 @@
 </p>
 
 <footer>
-  SkySpeak: Premium Weather Chat &middot; <a href="https://github.com/smenon2710/weatherly" target="_blank" rel="noopener">github.com/smenon2710/weatherly</a>
+  SkySpeak: Weather Chat &middot; <a href="https://github.com/smenon2710/weatherly" target="_blank" rel="noopener">github.com/smenon2710/weatherly</a>
 </footer>
 
 </body>

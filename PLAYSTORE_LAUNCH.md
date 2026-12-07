@@ -122,6 +122,25 @@ below for the full form flow):
 | Precise location | Yes, including in the background if the user opts into either notification feature below | Yes (Open-Meteo, to fetch the forecast; National Weather Service, to check for active weather alerts — U.S. locations only) | App functionality |
 | User queries (chat) | Optional | Yes (OpenRouter), only when a key is configured | App functionality |
 
+**Change for versionCode 19 going to Production (2026-12-07) — ML Kit diagnostics.** Found
+while preparing the Production release: `com.google.mlkit:genai-prompt` (the on-device AI) brings
+Google's `datatransport` logger, which sends Google diagnostics — a `JobInfoSchedulerService` job
+was seen scheduled under SkySpeak on the Pixel. Per
+[Google's ML Kit data disclosure](https://developers.google.com/ml-kit/android-data-disclosure)
+(last modified 2025-05-14): device make/model/OS, package name and app version, per-installation
+identifiers, configured languages, performance metrics, API configuration, input/output sizes and
+error codes, "used for diagnostics and usage analytics", encrypted in transit, not transferred to
+third parties. No setting turns it off. No Firebase Installations or Remote Config in the build.
+Versions up to 1.0.16 had no ML Kit. Add to the form:
+
+| Data type | Collected | Shared | Optional? | Purpose |
+|---|---|---|---|---|
+| App info and performance → Diagnostics | Yes | No (Google processes it as the SDK provider) | No (required) | Analytics |
+| Device or other IDs | Yes | No | No (required) | Analytics |
+
+Keep everything else (Location; User queries — optional, shared with OpenRouter only with the
+user's own key). Encrypted in transit: Yes. `docs/privacy.html` (dated 2026-12-07) describes it.
+
 **Change for versionCode 18 (on-device chat, 2026-12-06):** the app no longer ships an OpenRouter
 key. Chat questions are answered by Gemini Nano on the phone where available, and go to OpenRouter
 only if the user enters their own key in Settings. Proposed form answer for User queries: keep
@@ -193,7 +212,9 @@ The rest of the items under Play Console → Policy → App content, beyond Data
 
 Character counts verified — safe to paste directly into Play Console.
 
-**Listing update, 2026-11-03 — under Google review.** Changed in Play Console; the store shows the
+**Approved by 2026-12-07:** the Play Store on the Pixel shows "SkySpeak: Weather Chat" by "Scorp Labs Apps". `README.md`'s heading and `docs/privacy.html` were renamed the same day.
+
+**Listing update, 2026-11-03 — under Google review (since approved, see above).** Changed in Play Console; the store shows the
 old values until each change is approved:
 
 | Item | Before | After | Status |
@@ -217,7 +238,41 @@ Built-in AI weather chat: ask about rain, outfits & plans, plus live alerts
 
 **Developer name:** `Scorp Labs Apps` (previously `Scorp#1`).
 
-**Full description** (4000 char limit, updated 2026-09-09 to cover the new notification features — see draft below):
+**Full description for versionCode 19** (4000 char limit, 2660 used; written 2026-12-07 — paste before or with the Production release). The 2026-09-09 text below it said the assistant answers open questions for everyone and "No analytics or crash-reporting SDKs"; since versionCode 18 open questions need on-device AI or the user's own key, and Google's ML Kit (which runs the on-device AI) sends Google diagnostics:
+```
+SkySpeak is a clean, ad-free weather app for people who want an accurate forecast without the clutter, plus a weather assistant for the planning questions a forecast alone can't answer.
+
+WHAT YOU GET
+• Current conditions, the next 24 hours and a 7-day forecast at a glance
+• A full-screen animated sky (rain, snow, fog, clouds, thunder and more) that matches the real conditions
+• Rain and snow shown as what they are: separate, real amounts, not one vague "precipitation" figure
+• A round daylight dial that shows where you are in the day and the time to sunset or sunrise, with a week of sunrise and sunset times one tap away
+• Air quality, pressure, visibility, wind, humidity, UV and moon phase, plus tide times for U.S. coastal places
+• Official National Weather Service warnings, watches and air quality alerts, with clear start and end times (U.S. locations)
+• Optional notifications: a heads-up when a severe weather alert starts or ends where you are, or an ongoing current-conditions notification. Both are off until you turn them on
+• A home-screen widget that adapts to its size and the time of day
+• Your choice of app font, from eight open fonts including Ubuntu, Fira Sans and JetBrains Mono
+• Works offline: your last forecast is saved, so the app never opens to a blank screen
+
+WEATHER ASSISTANT
+Quick questions like "Do I need an umbrella?" or "Should I wear a jacket?" are answered instantly on your phone from your own forecast.
+
+For open questions like "Best day this week for a long run?" or "Is Saturday good for a hike?", SkySpeak uses the AI model built into many recent Android phones (Gemini Nano on Pixel 9 and newer, recent Galaxy flagships and others). It runs on your phone: it's free, works offline, and what you type doesn't leave the phone. On other phones you can add your own OpenRouter key in Settings to get AI answers.
+
+PRIVACY BY DESIGN
+• No account or sign-up
+• No ads and no advertising tracking
+• Your location is used only to get your forecast and, if you turn on notifications, to check in the background. It is never sold or shared for marketing
+• Google's on-device AI library sends Google basic diagnostics (device model, app version, performance figures), as described in the privacy policy
+• The full privacy policy is linked in Settings and on our website
+
+ABOUT THE DATA
+Forecasts come from Open-Meteo, a free and open weather data provider, credited at the bottom of the weather screen. Weather alerts come from the U.S. National Weather Service, and tide times from NOAA.
+
+SkySpeak is free, with no paywalled features. If you find it useful, an optional "Support the developer" link is there, never required.
+```
+
+**Previous full description** (updated 2026-09-09 to cover the new notification features — replaced by the text above):
 ```
 SkySpeak is a clean, ad-free weather app built for people who just want accurate forecasts without the clutter — plus an AI assistant for the planning questions a forecast alone can't answer.
 
@@ -1041,9 +1096,13 @@ Closed is for wider eyes, especially phones that aren't Pixels.
   down as deferred.
 
 ### Stage 4 — Production
-- [ ] Before submitting: Data safety form (chat questions go to OpenRouter only with the user's own
-  key; background checks no longer use the phone's geocoder — section 4) and the Location
-  permissions declaration, both against `docs/privacy.html`.
+- [x] **Documentation, 2026-12-07:** `docs/privacy.html` adds Google ML Kit's diagnostics, renames
+  the app; new full store description (Store Listing Content); Data safety answers (section 4,
+  "Change for versionCode 19"). Location permissions declaration: no change — it never named the
+  geocoder, and background checks still send location only to Open-Meteo and the NWS.
+- [ ] Before submitting, in Play Console: Data safety form — add Diagnostics and Device or other
+  IDs (collected, not shared, required, Analytics); main store listing — paste the new full
+  description. Send both with the release.
 - [ ] Promote the closed release to Production as a **staged rollout**: 20% → watch Vitals 1–2
   days → 50% → 100%. Production chat is broken for everyone on 17 (dead shared key), so don't
   stall between steps without a reason.
