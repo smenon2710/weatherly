@@ -3,9 +3,12 @@ package com.example.weatherly.notifications
 import android.content.Context
 import androidx.work.Constraints
 import androidx.work.ExistingPeriodicWorkPolicy
+import androidx.work.ExistingWorkPolicy
 import androidx.work.NetworkType
+import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
+import com.example.weatherly.data.prefs.PreferencesStore
 import java.util.concurrent.TimeUnit
 
 /**
@@ -45,6 +48,26 @@ object WeatherNotificationScheduler {
         WorkManager.getInstance(context)
             .enqueueUniquePeriodicWork(UNIQUE_WORK_NAME, ExistingPeriodicWorkPolicy.REPLACE, request)
     }
+
+    /**
+     * Puts the status notification back if it should be showing and isn't. Android removes an
+     * app's notifications when the app is updated (and on a force stop), and the periodic check
+     * would only re-post it up to 30 minutes later — seen on the Pixel right after the Play Store
+     * update to versionCode 19 (2026-12-07). Called when the app is replaced
+     * ([PackageReplacedReceiver]) and when it opens; runs one check now, leaving the periodic
+     * schedule alone. `KEEP`, so opening the app repeatedly queues one check, not many.
+     */
+    fun restoreStatusIfMissing(context: Context) {
+        if (!PreferencesStore(context).getPersistentWeatherEnabled()) return
+        if (WeatherNotifier.isWeatherStatusShowing(context)) return
+        val request = OneTimeWorkRequestBuilder<WeatherAlertWorker>()
+            .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
+            .build()
+        WorkManager.getInstance(context)
+            .enqueueUniqueWork(RESTORE_WORK_NAME, ExistingWorkPolicy.KEEP, request)
+    }
+
+    private const val RESTORE_WORK_NAME = "weather_status_restore"
 
     fun cancel(context: Context) {
         WorkManager.getInstance(context).cancelUniqueWork(UNIQUE_WORK_NAME)

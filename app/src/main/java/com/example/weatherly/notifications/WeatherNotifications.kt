@@ -159,6 +159,11 @@ object WeatherNotifier {
         NotificationManagerCompat.from(context).cancel(WEATHER_STATUS_NOTIFICATION_ID)
     }
 
+    /** Whether the ongoing status notification is on screen now. */
+    fun isWeatherStatusShowing(context: Context): Boolean =
+        context.getSystemService(android.app.NotificationManager::class.java)
+            ?.activeNotifications?.any { it.id == WEATHER_STATUS_NOTIFICATION_ID } == true
+
     private fun hasPermission(context: Context): Boolean {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return true
         return ActivityCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) ==

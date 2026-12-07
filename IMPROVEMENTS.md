@@ -2215,3 +2215,20 @@ and the Daylight, Wind, Feels like and Air Quality sheets. Found and fixed:
 7-day list, covering one day's high (Thursday or Saturday, depending on screen height) until the
 list is scrolled. Offered a bottom "Ask about the weather…" bar or moving it back to the top row;
 the user chose to keep the round button (2026-12-07).
+
+## Completed — Status Notification Comes Back After an Update (2026-12-07, for versionCode 20)
+
+**Found:** right after the Play Store update to versionCode 19, the ongoing "current conditions"
+notification was gone from the Pixel. Android removes an app's notifications when it is updated
+(and on a force stop); SkySpeak only re-posted it at the next periodic check, up to 30 minutes
+later. The toggle, both permissions and the scheduled job were all fine.
+
+**Fix:** `WeatherNotificationScheduler.restoreStatusIfMissing()` runs one check now when the
+status toggle is on and the notification isn't showing. It is called by a new
+`PackageReplacedReceiver` (`MY_PACKAGE_REPLACED`, delivered to the updated app without it being
+opened) and when the app opens. The periodic schedule is untouched.
+
+**Verified** on the emulator with the release build: status notification on, then `adb install -r`
+over it — the one-time check ran 2 s after the install and the notification was back at 3 s,
+without opening the app. Tests and lint pass. Ships with the next build (versionCode 20); the
+receiver is in the new version, so the update *to* 20 already benefits.

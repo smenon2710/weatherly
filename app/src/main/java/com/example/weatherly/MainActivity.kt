@@ -28,6 +28,9 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        // The status notification may have been cleared (app update, force stop); put it back now
+        // rather than at the next 30-minute check.
+        com.example.weatherly.notifications.WeatherNotificationScheduler.restoreStatusIfMissing(this)
         setContent {
             val weatherViewModel: WeatherViewModel = viewModel()
             val themePreference by weatherViewModel.themePreference.collectAsStateWithLifecycle()
