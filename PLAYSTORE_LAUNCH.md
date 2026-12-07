@@ -1007,22 +1007,25 @@ the Day…").
   list, open the opt-in link, then update from the Play Store. Never sideload over the Play copy.
 
 ### Stage 2 — Internal → Closed (gate: all of these on the Play Store install)
-- [ ] Settings → About shows 1.0.18; the main list's summaries match what each page shows; Back
+
+**All checks passed on the Pixel 9 Pro's Play Store install of 1.0.18, 2026-12-07** (reported by the user).
+
+- [x] Settings → About shows 1.0.18; the main list's summaries match what each page shows; Back
   goes page → list → weather; the privacy link and Font licenses open.
-- [ ] Weather screen: tapping the place name opens saved places; the chat button opens chat,
+- [x] Weather screen: tapping the place name opens saved places; the chat button opens chat,
   hides while scrolling down and comes back on scrolling up; the gear opens Settings.
-- [ ] Daylight dial: the dot matches the time of day (also for a city in another time zone, and
+- [x] Daylight dial: the dot matches the time of day (also for a city in another time zone, and
   after dark, when it counts down to sunrise); tapping it lists 7 days of sunrise and sunset.
-- [ ] Appearance → pick a bundled font: the weather screen, chat, day detail and sheets all use it;
+- [x] Appearance → pick a bundled font: the weather screen, chat, day detail and sheets all use it;
   "Big temperature" off restores the thin hero numerals; back to Default restores everything.
-- [ ] Chat: an AI reply carries the "On-device AI" caption; "Will it rain this evening?" gets the
+- [x] Chat: an AI reply carries the "On-device AI" caption; "Will it rain this evening?" gets the
   built-in answer; "will the weather be good on <a date 3 days out>" names that date; "Best day
   this week for a long run?" isn't a windy or advisory day when a calmer dry day exists.
-- [ ] The alert sheet, if an alert is active (start and end times, readable sections).
-- [ ] The widget updates and shows where the phone is, not a browsed city.
-- [ ] Notifications, if on: the status notification says "Current location".
-- [ ] Day detail, locations sheet, unit switch, Back from every screen; no crash or ANR.
-- [ ] Then: Play Console → Testing → Closed testing → *Promote release* from Internal (same bundle,
+- [x] The alert sheet, if an alert is active (start and end times, readable sections).
+- [x] The widget updates and shows where the phone is, not a browsed city.
+- [x] Notifications, if on: the status notification says "Current location".
+- [x] Day detail, locations sheet, unit switch, Back from every screen; no crash or ANR.
+- [ ] **Then (pending, user doing it in Play Console):** Play Console → Testing → Closed testing → *Promote release* from Internal (same bundle,
   no rebuild).
 
 ### Stage 3 — Closed Testing (about 5–7 days)
