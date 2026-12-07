@@ -31,8 +31,8 @@ android {
         applicationId = "io.github.smenon2710.skyspeak"
         minSdk = 26
         targetSdk = 37
-        versionCode = 18
-        versionName = "1.0.17"
+        versionCode = 19
+        versionName = "1.0.18"
 
         // Surfaced to code via BuildConfig.OPENROUTER_MODEL.
         buildConfigField("String", "OPENROUTER_MODEL", "\"$openRouterModel\"")

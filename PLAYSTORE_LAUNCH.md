@@ -986,10 +986,20 @@ the Day…").
 - [ ] `test` and `lint` pass; `IMPROVEMENTS.md` and `CLAUDE.md` updated; committed and pushed.
 
 ### Stage 1 — build 19 and put it on Internal Testing
-- [ ] Bump `versionCode = 19`, `versionName = "1.0.18"`; `clean test lint bundleRelease assembleRelease`.
-- [ ] Verify as for 18: `jarsigner -verify`, `aapt2` version and targetSdk 37, no `sk-or-` key, no
-  debug classes, ML Kit GenAI present. Upgrade-install the release APK on the emulator over an
-  older copy; saved places and settings survive.
+- [x] **Built 2026-12-07** from the version-bump commit after `6715598` (`versionCode = 19`,
+  `versionName = "1.0.18"`). `clean test lint bundleRelease assembleRelease` succeeded; unit tests
+  158/158; lint no errors, nothing new. Before the build: the 15 chat questions answered correctly
+  on the Pixel across the 2026-12-07 spike runs, plus the daylight question (3/3), and a full smoke
+  test (`IMPROVEMENTS.md`, "versionCode 19 Smoke Test Fixes").
+- [x] **Verified:** `jarsigner -verify` → `jar verified`, upload key SHA-256 `d625f19f…`; `aapt2`
+  → `versionCode='19' versionName='1.0.18'`, targetSdk 37. The bundle contains no `sk-or-` key, no
+  debug-only classes (`NanoSpikeActivity`, `WidgetQaActivity`, `HttpLoggingInterceptor`), does
+  contain ML Kit GenAI, the eight fonts and their six licence files. AAB SHA-256 begins
+  `b3a9faa45965e0e3`.
+- [x] **Sanity install on the emulator:** the release APK installed with `adb install -r` over the
+  emulator's 1.0.17 copy; the saved place (Miami) and the alert-notification setting carried over;
+  Settings showed 1.0.18 and the new pages; font licences, the daylight dial and its 7-day sheet,
+  and a chat quick answer all worked; no crash or ANR in logcat.
 - [ ] Upload to Internal Testing with the release notes below; record Console warnings.
 - [ ] **Get it onto the Pixel from the Play Store.** (On 2026-12-07 the phone still had versionCode
   17 — 18 never reached it.) Make sure the phone's Google account is on the Internal Testing
