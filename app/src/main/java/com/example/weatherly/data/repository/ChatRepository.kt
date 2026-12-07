@@ -1,5 +1,6 @@
 package com.example.weatherly.data.repository
 
+import com.example.weatherly.data.advice.PrecipPeriods
 import com.example.weatherly.data.model.ChatApiMessage
 import com.example.weatherly.data.model.ChatCompletionRequest
 import com.example.weatherly.data.model.ChatMessage
@@ -168,6 +169,12 @@ class ChatRepository {
             cm", or "(2.1 cm snow)" next to an hour/day) — a "% precip" figure alone only means
             *some* precipitation is possible, not which kind, so always use the explicit rain/snow
             signal when advising on umbrellas, driving, or footwear rather than assuming rain.
+            Each hour's "% precip" is for that hour only. For a part of the day ("this evening",
+            "tonight", "tomorrow morning"), answer from PRECIP BY PART OF DAY: its word (dry, unlikely,
+            possible, likely) is the answer, and its figure is the highest hourly chance — never
+            the current hour's figure. A part marked dry has no rain or snow expected. If it isn't
+            clear which day the user means (e.g. "tomorrow morning" asked after midnight), say
+            which day and date your answer is for.
             Lead with the relevant conditions, then the suggestion. Keep units as shown.
             If the data doesn't cover something (e.g. days far ahead), say so briefly.
             Only answer questions about weather, this forecast, or weather-driven practical
@@ -242,6 +249,12 @@ class ChatRepository {
         if (w.sunrise != null || w.sunset != null) {
             sb.appendLine("Sunrise ${w.sunrise ?: "?"}, sunset ${w.sunset ?: "?"}")
         }
+        // Worked out here, not left to the model: asked about the evening, Gemini Nano quoted the
+        // current hour's rain chance as the whole evening's (C1c, 2026-12-06).
+        // Before the hour-by-hour list, so the model reads the summary first.
+        precipByPartOfDay(w.hourly).takeIf { it.isNotEmpty() }?.let {
+            sb.appendLine("PRECIP BY PART OF DAY (use these words; the chance is the highest hour in each part): " + it.joinToString("; "))
+        }
         val hours = w.hourly.take(12)
         if (hours.isNotEmpty()) {
             // "% precip", not "% rain" — precipitation_probability doesn't distinguish type, so
@@ -293,3 +306,20 @@ class ChatRepository {
 
     private fun fmt1(v: Double): String = String.format(Locale.US, "%.1f", v)
 }
+
+/** The prompt's PRECIP BY PART OF DAY entries, e.g. "this evening (now–11 PM): likely (peak 81%
+ * at 11 PM)". The grouping itself is [PrecipPeriods]. */
+internal fun precipByPartOfDay(hours: List<com.example.weatherly.data.model.HourEntry>): List<String> =
+    PrecipPeriods.of(hours).map { p ->
+        // A word as well as the number: with "0%" alone Gemini Nano still answered "Yes, it will
+        // rain this evening".
+        val peak = p.peak?.let {
+            when {
+                it == 0 -> "dry (0%)"
+                it < 20 -> "unlikely (peak $it% at ${p.peakLabel})"
+                it < 50 -> "possible (peak $it% at ${p.peakLabel})"
+                else -> "likely (peak $it% at ${p.peakLabel})"
+            }
+        } ?: "unknown"
+        "${p.name} (${p.span}): $peak"
+    }

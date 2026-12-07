@@ -48,9 +48,11 @@ object WeatherAdvisor {
     private val CLOTHING_RE = Regex("\\b(wear|outfit|clothes|clothing)\\b")
 
     // Local answers describe right now; a question about another time is left to the LLM.
+    // Parts of the day too: "umbrella for dinner out this evening?" got a right-now answer (100%
+    // rain at 1 AM) for an evening that was dry (2026-12-07).
     private val OTHER_TIME_FRAME_RE = Regex(
         "\\b(tomorrow|tonight|later|week|weekend|(mon|tues|wednes|thurs|fri|satur|sun)day|" +
-            "best day|which day|what day)\\b"
+            "best day|which day|what day|morning|afternoon|evening|overnight|noon|midnight)\\b"
     )
 
     /**

@@ -2002,3 +2002,38 @@ semicolons) and "Issued by" last, as small print.
   switching a notification on) and the alert sheet checked in light mode.
 - Not seen on a screen: the R1b note (needs NWS to fail while the forecast loads) and the R5 fix
   (only shows after days of uptime).
+
+## Completed — C1(c): Rain Questions About a Part of the Day (2026-12-07, not yet released)
+
+**Problem.** Asked about a part of the day ("will it rain this evening?"), Gemini Nano quoted the
+current hour's chance, or today's overall 100%, as the evening's. Typed "umbrella … this evening"
+was worse: `matchIntent()` routed it to the built-in umbrella answer, which describes right now
+(100% rain at 1 AM) for an evening forecast at 0%.
+
+**What changed.**
+- `data/advice/PrecipPeriods.kt` splits the next 24 hours into parts of the day (night 12–5 AM,
+  morning 6–11, afternoon 12–4 PM, evening 5–11 PM), each with its highest hourly chance.
+- `PrecipPeriods.answer()` gives a built-in answer to short rain/umbrella/snow questions about one
+  part of the day, checked first in `ChatViewModel.send()`: e.g. "This evening (5 PM–11 PM) looks
+  dry — no rain expected." "Tonight" means the rest of the night after midnight, otherwise the
+  evening plus overnight. It returns null — leaving the question to the AI — for longer or mixed
+  questions, other days, a part of the day already past, and "tomorrow morning" asked after
+  midnight (which morning is meant is unclear).
+- The chat data gains a "PRECIP BY PART OF DAY" line with a word (dry/unlikely/possible/likely)
+  and the peak for each part, before the hour list, with a rule to answer period questions from it
+  and to say which day an answer is for when that's unclear. After midnight the day ahead is
+  marked "(later today)".
+- `WeatherAdvisor.matchIntent()` no longer routes a question naming a part of the day (morning,
+  afternoon, evening, overnight, noon, midnight) to a right-now answer.
+
+**Why built-in rather than prompt-only.** With the summary line alone, Nano still answered "Yes,
+it will likely rain this evening… 100% between 5 PM and 11 PM" in four of five tries at 12:30 AM,
+for an evening at 0% (checked against the cached forecast: 0% every hour from 12 PM to 11 PM).
+
+**How it was verified.** `test assembleDebug assembleRelease lint`: 124/124 tests (6 new in
+`PrecipPeriodsTest`, 4 in `ChatPromptTest`, 2 more `matchIntent` cases); lint reports nothing new.
+On the Pixel 9 Pro at 12:30 AM: "Will it rain this evening?" and "Do I need an umbrella for
+dinner out this evening?" → "This evening (5 PM–11 PM) looks dry — no rain expected."; "Will it
+rain tonight?" → "The rest of the night (now–5 AM), rain is likely — up to 100% around 2 AM. Take
+an umbrella."; "Will it rain tomorrow morning?" went to on-device AI, which named the day it meant
+(Tuesday, Dec 8, dry).

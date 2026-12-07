@@ -291,6 +291,8 @@ class WeatherAdvisorTest {
         assertTrue(WeatherAdvisor.matchIntent("do I need a jacket tonight?") == null)
         assertTrue(WeatherAdvisor.matchIntent("good weekend for hiking?") == null)
         assertTrue(WeatherAdvisor.matchIntent("is Saturday OK for a jog?") == null)
+        assertTrue(WeatherAdvisor.matchIntent("Do I need an umbrella for dinner out this evening?") == null)
+        assertTrue(WeatherAdvisor.matchIntent("jacket for this afternoon?") == null)
     }
 
     @Test fun `matchIntent - today and right now still route locally`() {

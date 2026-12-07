@@ -25,11 +25,11 @@ read-through added the items marked "(2026-10-12)" below; none of them was repro
 versionCode 17 (1.0.16) was published to Production at full rollout on 2026-10-29 (Submission 29);
 its fixes are recorded in `IMPROVEMENTS.md`. The versionCode 18 fixes made on 2026-12-06/07 (R1b,
 R5, R6, A2, A10, C1a/b/d, the background geocoding fix, the Settings and alert-sheet layout) are
-recorded there too. Still open:
+recorded there too, as is C1(c). Still open:
 
 | # | Problem | Where | Fix |
 |---|---|---|---|
-| C1c | **Nano sometimes quotes the current-hour rain chance as the whole evening's** (2026-12-06). The other on-device chat follow-ups are done. The PREPARING (Nano downloading) and OWN_KEY paths are unit-tested for the choice but not yet seen on a screen. | `ChatRepository.weatherBrief()` | Try an "evening/overnight peak" line in the WEATHER DATA block; check with the debug Nano spike. |
+| C1 | **On-device chat: two paths not yet seen on a screen** (2026-12-06). PREPARING (Nano downloading) and OWN_KEY are unit-tested for the choice only. C1(c) is fixed (see `IMPROVEMENTS.md`). | `ChatViewModel` | Check both before release where a phone allows it. |
 | — | **Not yet seen on a screen:** the "Couldn't check weather alerts right now" line (R1b) needs NWS to fail while the forecast loads; the R5 animation fix only shows after days of uptime. | — | Watch for both in testing. |
 
 ---

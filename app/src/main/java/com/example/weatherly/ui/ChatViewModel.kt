@@ -5,6 +5,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.weatherly.BuildConfig
 import com.example.weatherly.data.advice.AdviceIntent
+import com.example.weatherly.data.advice.PrecipPeriods
 import com.example.weatherly.data.advice.WeatherAdvisor
 import com.example.weatherly.data.model.AnswerSource
 import com.example.weatherly.data.model.ChatMessage
@@ -98,6 +99,14 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
         val prompt = text.trim()
         if (prompt.isEmpty() || _sending.value) return
 
+        // Built-in answers first. "Will it rain this evening?" is worked out from the hourly data:
+        // Gemini Nano kept quoting the wrong hours for it (C1c).
+        if (weather != null) {
+            PrecipPeriods.answer(prompt, weather)?.let {
+                addLocalExchange(prompt, it)
+                return
+            }
+        }
         // Built-in answers first: a typed question that means the same as a quick-suggestion
         // chip gets the chip's instant answer. See WeatherAdvisor.matchIntent.
         val intent = WeatherAdvisor.matchIntent(prompt)

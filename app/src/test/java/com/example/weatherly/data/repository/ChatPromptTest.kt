@@ -6,6 +6,7 @@ import com.example.weatherly.data.model.HourEntry
 import com.example.weatherly.data.model.UnitSystem
 import com.example.weatherly.data.model.WeatherAlert
 import com.example.weatherly.data.model.WeatherData
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -107,5 +108,43 @@ class ChatPromptTest {
 
     @Test fun `no week summary with only one day of data`() {
         assertFalse(prompt(weather(daily = week.take(1))).substringAfter("WEATHER DATA:").contains("WEEK AT A GLANCE"))
+    }
+
+    @Test fun `precipitation is grouped by part of the day with each part's peak`() {
+        val hours = listOf(
+            hour("Now", 52, 30), hour("10 PM", 53, 60), hour("11 PM", 53, 81),
+            hour("12 AM", 54, 100), hour("5 AM", 54, 40), hour("6 AM", 55, 20), hour("7 AM", 56, 0)
+        )
+        assertEquals(
+            listOf(
+                "this evening (now–11 PM): likely (peak 81% at 11 PM)",
+                "overnight (12 AM–5 AM): likely (peak 100% at 12 AM)",
+                "tomorrow morning (6 AM–7 AM): possible (peak 20% at 6 AM)"
+            ),
+            precipByPartOfDay(hours)
+        )
+    }
+
+    @Test fun `the prompt carries the part-of-day line and the rule to use it`() {
+        val p = prompt()
+        assertTrue(p, "PRECIP BY PART OF DAY (use these words; the chance is the highest hour in each part): " +
+            "this evening (now–11 PM): likely (peak 81% at 11 PM); overnight (12 AM–1 AM): likely (peak 100% at 12 AM)" in p)
+        assertTrue(p, "never" in p && "the current hour's figure" in p && "A part marked dry has no rain or snow expected." in p)
+    }
+
+    @Test fun `a dry part of the day says 0 percent`() {
+        assertEquals(listOf("this afternoon (now–2 PM): dry (0%)"), precipByPartOfDay(listOf(hour("Now", 50, 0), hour("2 PM", 51, 0))))
+    }
+
+    @Test fun `after midnight the day ahead is marked later today`() {
+        val hours = listOf(hour("Now", 54, 100), hour("1 AM", 54, 90), hour("6 AM", 50, 30), hour("12 PM", 48, 10))
+        assertEquals(
+            listOf(
+                "the rest of the night (now–1 AM): likely (peak 100% at now)",
+                "this morning (later today) (6 AM): possible (peak 30% at 6 AM)",
+                "this afternoon (later today) (12 PM): unlikely (peak 10% at 12 PM)"
+            ),
+            precipByPartOfDay(hours)
+        )
     }
 }
