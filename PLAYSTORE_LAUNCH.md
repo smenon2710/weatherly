@@ -1030,7 +1030,7 @@ the Day…").
 
 ### Stage 3 — Closed Testing (about 5–7 days)
 
-**In Google's review since 2026-12-07.** Record when it becomes Available to testers.
+**Available to Closed testers, 2026-12-07** (passed Google's review the same day).
 Closed is for wider eyes, especially phones that aren't Pixels.
 - [ ] Ask testers on Samsung / OnePlus / Xiaomi to check: chat (on-device if their phone has it,
   otherwise the "needs on-device AI or your own key" note), notifications firing on a normal day,
