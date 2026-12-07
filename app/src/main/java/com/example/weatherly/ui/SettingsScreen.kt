@@ -8,6 +8,23 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
+import androidx.compose.material.icons.filled.Description
+import androidx.compose.material.icons.filled.ExpandLess
+import androidx.compose.material.icons.filled.ExpandMore
+import androidx.compose.material3.RadioButton
+import androidx.compose.material3.RadioButtonDefaults
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.style.TextOverflow
+import com.example.weatherly.data.model.AppFont
+import com.example.weatherly.data.repository.AiAvailability
+import com.example.weatherly.ui.theme.fontFamily
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -99,6 +116,10 @@ fun SettingsScreen(
     onThemePreferenceChange: (ThemePreference) -> Unit,
     units: UnitSystem,
     onUnitsChange: (UnitSystem) -> Unit,
+    appFont: AppFont,
+    onAppFontChange: (AppFont) -> Unit,
+    fontOnBigTemperature: Boolean,
+    onFontOnBigTemperatureChange: (Boolean) -> Unit,
     onBack: () -> Unit,
     settingsViewModel: SettingsViewModel = viewModel()
 ) {
@@ -239,6 +260,13 @@ fun SettingsScreen(
         }
     }
 
+    // One page at a time, Onyx-style: the main list of groups, each row opening its own page and
+    // showing a one-line summary of what's set there. Back (arrow or gesture) returns to the
+    // list first, then to the weather screen.
+    var page by rememberSaveable { mutableStateOf(SettingsPage.MAIN) }
+    BackHandler(enabled = page != SettingsPage.MAIN) { page = SettingsPage.MAIN }
+    val aiAvailability by settingsViewModel.aiAvailability.collectAsStateWithLifecycle()
+
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -252,183 +280,290 @@ fun SettingsScreen(
                 .padding(horizontal = 4.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            IconButton(onClick = onBack) {
+            IconButton(onClick = { if (page == SettingsPage.MAIN) onBack() else page = SettingsPage.MAIN }) {
                 Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = TextPrimary)
             }
             Spacer(Modifier.width(4.dp))
-            Text("Settings", color = TextPrimary, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+            Text(page.title, color = TextPrimary, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
         }
 
-        // Four groups, each one card of divided rows: General, Notifications, AI assistant, About.
-        // On/off settings are switches; the two permissions the notifications need are shown
-        // under them, only while one is on.
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .verticalScroll(rememberScrollState())
-                .navigationBarsPadding()
-                .padding(horizontal = 16.dp)
-        ) {
-            SettingsGroup("General") {
-                ChoiceRow("Theme") {
-                    OptionPill("Light", Icons.Filled.LightMode, themePreference == ThemePreference.LIGHT,
-                        { onThemePreferenceChange(ThemePreference.LIGHT) }, Modifier.weight(1f))
-                    OptionPill("Dark", Icons.Filled.DarkMode, themePreference == ThemePreference.DARK,
-                        { onThemePreferenceChange(ThemePreference.DARK) }, Modifier.weight(1f))
-                    OptionPill("System", Icons.Filled.SettingsBrightness, themePreference == ThemePreference.SYSTEM,
-                        { onThemePreferenceChange(ThemePreference.SYSTEM) }, Modifier.weight(1f))
-                }
-                RowDivider()
-                ChoiceRow("Units") {
-                    OptionPill("°C · km/h", null, units == UnitSystem.METRIC,
-                        { onUnitsChange(UnitSystem.METRIC) }, Modifier.weight(1f))
-                    OptionPill("°F · mph", null, units == UnitSystem.IMPERIAL,
-                        { onUnitsChange(UnitSystem.IMPERIAL) }, Modifier.weight(1f))
-                }
-                RowDivider()
-                SwitchRow(
-                    title = "Haptic feedback",
-                    subtitle = "A short vibration for a severe alert, a thunderstorm or heavy rain or snow",
-                    checked = hapticsEnabled,
-                    onCheckedChange = settingsViewModel::setHapticsEnabled
-                )
-                RowDivider()
-                SwitchRow(
-                    title = "See-through widget",
-                    subtitle = "Lets your wallpaper show through; text may be harder to read",
-                    checked = widgetTransparent,
-                    onCheckedChange = settingsViewModel::setWidgetTransparent
-                )
-            }
-
-            SettingsGroup("Notifications") {
-                SwitchRow(
-                    title = "Severe weather alerts",
-                    subtitle = "When a severe or extreme alert starts or ends where you are",
-                    checked = alertNotificationsEnabled,
-                    onCheckedChange = { on ->
-                        settingsViewModel.setAlertNotificationsEnabled(on)
-                        if (on) onNotificationFeatureEnabled()
-                    }
-                )
-                RowDivider()
-                SwitchRow(
-                    title = "Current conditions",
-                    subtitle = "An ongoing notification, updated about every 30 minutes",
-                    checked = persistentWeatherEnabled,
-                    onCheckedChange = { on ->
-                        settingsViewModel.setPersistentWeatherEnabled(on)
-                        if (on) onNotificationFeatureEnabled()
-                    }
-                )
-                if (alertNotificationsEnabled || persistentWeatherEnabled) {
-                    RowDivider()
-                    // Only offered once a notification is on: background location is never
-                    // requested before the user opts into something that needs it (a commitment
-                    // docs/privacy.html makes in so many words).
-                    StatusRow(
-                        title = "Location all the time",
-                        status = if (hasBackgroundLocation) "Allowed" else
-                            "Needed — without it these notifications do nothing. Tap to allow.",
-                        ok = hasBackgroundLocation,
-                        onClick = if (hasBackgroundLocation) null else ({ showBackgroundLocationDisclosure = true })
-                    )
-                    RowDivider()
-                    StatusRow(
-                        title = "Battery optimization",
-                        status = if (hasBatteryExemption) "Off — checks run on schedule" else
-                            "On — some phones delay or skip background checks. Tap to turn off.",
-                        ok = hasBatteryExemption,
-                        onClick = if (hasBatteryExemption) null else ({
-                            batteryOptimizationLauncher.launch(batteryOptimizationSettingsIntent(context))
-                        })
-                    )
+        AnimatedContent(
+            targetState = page,
+            label = "settingsPage",
+            transitionSpec = {
+                if (targetState != SettingsPage.MAIN) {
+                    slideInHorizontally { it / 3 } + fadeIn() togetherWith fadeOut()
                 } else {
-                    Text(
-                        "Both check your current location in the background, so they ask for " +
-                            "location access all the time.",
-                        color = TextSecondary, fontSize = 12.sp, lineHeight = 17.sp,
-                        modifier = Modifier.padding(top = 2.dp, bottom = 6.dp)
-                    )
+                    fadeIn() togetherWith slideOutHorizontally { it / 3 } + fadeOut()
                 }
             }
-
-            SettingsGroup("AI assistant") {
-                Text(
-                    "Chat uses this phone's on-device AI where it has one, and nothing you type " +
-                        "leaves the phone. On other phones, add your own OpenRouter key for AI " +
-                        "answers; your questions and the forecast are then sent to OpenRouter.",
-                    color = TextSecondary, fontSize = 12.sp, lineHeight = 17.sp,
-                    modifier = Modifier.padding(top = 6.dp, bottom = 12.dp)
-                )
-                OutlinedTextField(
-                    value = keyInput,
-                    onValueChange = { keyInput = it },
-                    label = { Text(if (hasOwnKey) "Replace OpenRouter key" else "OpenRouter key (optional)") },
-                    placeholder = { Text(if (hasOwnKey) "•••• (saved)" else "Not set") },
-                    singleLine = true,
-                    visualTransformation = PasswordVisualTransformation(),
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
-                    modifier = Modifier.fillMaxWidth()
-                )
-                if (hasOwnKey) {
-                    Text(
-                        "A key is saved on this phone. It can't be shown here.",
-                        color = TextSecondary, fontSize = 12.sp,
-                        modifier = Modifier.padding(top = 4.dp)
-                    )
-                    Spacer(Modifier.height(8.dp))
-                    OutlinedTextField(
-                        value = modelInput,
-                        onValueChange = { modelInput = it },
-                        label = { Text("Model") },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                }
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Button(
-                        onClick = {
-                            if (keyInput.isNotBlank()) {
-                                settingsViewModel.saveOpenRouterKey(keyInput)
-                                keyInput = ""
+        ) { current ->
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .verticalScroll(rememberScrollState())
+                    .navigationBarsPadding()
+                    .padding(horizontal = 16.dp)
+            ) {
+                when (current) {
+                    SettingsPage.MAIN -> {
+                        val notif = notificationsSummary(alertNotificationsEnabled, persistentWeatherEnabled, hasBackgroundLocation)
+                        SettingsGroup("Look") {
+                            NavRow("Appearance", "${themeLabel(themePreference)} · ${if (appFont == AppFont.DEFAULT) "Default font" else appFont.label}") { page = SettingsPage.APPEARANCE }
+                            RowDivider()
+                            NavRow("Units", if (units == UnitSystem.METRIC) "°C · km/h" else "°F · mph") { page = SettingsPage.UNITS }
+                            RowDivider()
+                            NavRow("Widget", if (widgetTransparent) "See-through" else "Opaque") { page = SettingsPage.WIDGET }
+                        }
+                        SettingsGroup("Alerts & AI") {
+                            NavRow("Notifications", notif.text, warn = notif.warn) { page = SettingsPage.NOTIFICATIONS }
+                            RowDivider()
+                            NavRow("AI assistant", aiSummary(aiAvailability)) { page = SettingsPage.AI }
+                        }
+                        SettingsGroup("About") {
+                            LinkRow(Icons.Filled.Star, "Rate SkySpeak on Google Play") { openPlayStoreListing(context) }
+                            RowDivider()
+                            LinkRow(Icons.Filled.PrivacyTip, "Privacy policy") { uriHandler.openUri(PRIVACY_POLICY_URL) }
+                            RowDivider()
+                            LinkRow(Icons.Filled.Description, "Font licenses") { page = SettingsPage.FONT_LICENSES }
+                            RowDivider()
+                            Row(
+                                modifier = Modifier.fillMaxWidth().padding(vertical = 14.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text("Version", color = TextPrimary, fontSize = 15.sp, modifier = Modifier.weight(1f))
+                                Text(BuildConfig.VERSION_NAME, color = TextSecondary, fontSize = 14.sp)
                             }
-                            if (hasOwnKey) settingsViewModel.saveOpenRouterModel(modelInput)
-                            saved = true
-                        },
-                        colors = ButtonDefaults.buttonColors(containerColor = Cyan)
-                    ) {
-                        Text(if (saved) "Saved" else "Save")
-                    }
-                    Spacer(Modifier.weight(1f))
-                    if (hasOwnKey) {
-                        TextButton(onClick = { settingsViewModel.removeOpenRouterKey() }) {
-                            Text("Remove key", color = Coral, fontSize = 13.sp)
                         }
                     }
-                }
-            }
 
-            SettingsGroup("About") {
-                LinkRow(Icons.Filled.Star, "Rate SkySpeak on Google Play") { openPlayStoreListing(context) }
-                RowDivider()
-                LinkRow(Icons.Filled.PrivacyTip, "Privacy policy") { uriHandler.openUri(PRIVACY_POLICY_URL) }
-                RowDivider()
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(vertical = 14.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text("Version", color = TextPrimary, fontSize = 15.sp, modifier = Modifier.weight(1f))
-                    Text(BuildConfig.VERSION_NAME, color = TextSecondary, fontSize = 14.sp)
-                }
-            }
+                    SettingsPage.APPEARANCE -> {
+                        SettingsGroup("Theme") {
+                            ChoiceRow(null) {
+                                OptionPill("Light", Icons.Filled.LightMode, themePreference == ThemePreference.LIGHT,
+                                    { onThemePreferenceChange(ThemePreference.LIGHT) }, Modifier.weight(1f))
+                                OptionPill("Dark", Icons.Filled.DarkMode, themePreference == ThemePreference.DARK,
+                                    { onThemePreferenceChange(ThemePreference.DARK) }, Modifier.weight(1f))
+                                OptionPill("System", Icons.Filled.SettingsBrightness, themePreference == ThemePreference.SYSTEM,
+                                    { onThemePreferenceChange(ThemePreference.SYSTEM) }, Modifier.weight(1f))
+                            }
+                        }
+                        SettingsGroup("Font", "Bundled open fonts · works offline") {
+                            Column(Modifier.selectableGroup()) {
+                                AppFont.entries.forEachIndexed { i, font ->
+                                    if (i > 0) RowDivider()
+                                    FontRow(font, selected = font == appFont) { onAppFontChange(font) }
+                                }
+                            }
+                        }
+                        if (appFont != AppFont.DEFAULT) {
+                            SettingsGroup("Use the font for") {
+                                SwitchRow(
+                                    title = "Big temperature",
+                                    subtitle = "Off keeps the phone's thin numerals for the large temperature on the weather screen",
+                                    checked = fontOnBigTemperature,
+                                    onCheckedChange = onFontOnBigTemperatureChange
+                                )
+                            }
+                        }
+                        PageNote("The home-screen widget keeps the phone's font: Android widgets can't use fonts bundled with an app.")
+                    }
 
-            Spacer(Modifier.height(24.dp))
+                    SettingsPage.UNITS -> {
+                        SettingsGroup("Units") {
+                            ChoiceRow(null) {
+                                OptionPill("°C · km/h", null, units == UnitSystem.METRIC,
+                                    { onUnitsChange(UnitSystem.METRIC) }, Modifier.weight(1f))
+                                OptionPill("°F · mph", null, units == UnitSystem.IMPERIAL,
+                                    { onUnitsChange(UnitSystem.IMPERIAL) }, Modifier.weight(1f))
+                            }
+                        }
+                        PageNote("Rain is shown in mm or inches and snow in cm or inches, to match.")
+                    }
+
+                    SettingsPage.WIDGET -> {
+                        SettingsGroup("Widget") {
+                            SwitchRow(
+                                title = "See-through widget",
+                                subtitle = "Lets your wallpaper show through; text may be harder to read",
+                                checked = widgetTransparent,
+                                onCheckedChange = settingsViewModel::setWidgetTransparent
+                            )
+                        }
+                    }
+
+                    SettingsPage.NOTIFICATIONS -> {
+                        SettingsGroup("Notifications") {
+                            SwitchRow(
+                                title = "Severe weather alerts",
+                                subtitle = "When a severe or extreme alert starts or ends where you are",
+                                checked = alertNotificationsEnabled,
+                                onCheckedChange = { on ->
+                                    settingsViewModel.setAlertNotificationsEnabled(on)
+                                    if (on) onNotificationFeatureEnabled()
+                                }
+                            )
+                            RowDivider()
+                            SwitchRow(
+                                title = "Current conditions",
+                                subtitle = "An ongoing notification, updated about every 30 minutes",
+                                checked = persistentWeatherEnabled,
+                                onCheckedChange = { on ->
+                                    settingsViewModel.setPersistentWeatherEnabled(on)
+                                    if (on) onNotificationFeatureEnabled()
+                                }
+                            )
+                        }
+                        if (alertNotificationsEnabled || persistentWeatherEnabled) {
+                            // Only offered once a notification is on: background location is never
+                            // requested before the user opts into something that needs it (a
+                            // commitment docs/privacy.html makes in so many words).
+                            SettingsGroup("Needed for these") {
+                                StatusRow(
+                                    title = "Location all the time",
+                                    status = if (hasBackgroundLocation) "Allowed" else
+                                        "Needed — without it these notifications do nothing. Tap to allow.",
+                                    ok = hasBackgroundLocation,
+                                    onClick = if (hasBackgroundLocation) null else ({ showBackgroundLocationDisclosure = true })
+                                )
+                                RowDivider()
+                                StatusRow(
+                                    title = "Battery optimization",
+                                    status = if (hasBatteryExemption) "Off — checks run on schedule" else
+                                        "On — some phones delay or skip background checks. Tap to turn off.",
+                                    ok = hasBatteryExemption,
+                                    onClick = if (hasBatteryExemption) null else ({
+                                        batteryOptimizationLauncher.launch(batteryOptimizationSettingsIntent(context))
+                                    })
+                                )
+                            }
+                        } else {
+                            PageNote("Both check your current location in the background, so they ask for location access all the time.")
+                        }
+                        SettingsGroup("In the app") {
+                            SwitchRow(
+                                title = "Haptic feedback",
+                                subtitle = "A short vibration for a severe alert, a thunderstorm or heavy rain or snow",
+                                checked = hapticsEnabled,
+                                onCheckedChange = settingsViewModel::setHapticsEnabled
+                            )
+                        }
+                    }
+
+                    SettingsPage.AI -> {
+                        SettingsGroup("AI assistant") {
+                            Text(
+                                "Chat uses this phone's on-device AI where it has one, and nothing you type " +
+                                    "leaves the phone. On other phones, add your own OpenRouter key for AI " +
+                                    "answers; your questions and the forecast are then sent to OpenRouter.",
+                                color = TextSecondary, fontSize = 12.sp, lineHeight = 17.sp,
+                                modifier = Modifier.padding(top = 12.dp, bottom = 4.dp)
+                            )
+                            StatusRow(
+                                title = "On this phone",
+                                status = aiSummary(aiAvailability),
+                                ok = aiAvailability == AiAvailability.ON_DEVICE || aiAvailability == AiAvailability.OWN_KEY,
+                                onClick = null
+                            )
+                        }
+                        SettingsGroup("Your OpenRouter key") {
+                            Spacer(Modifier.height(12.dp))
+                            OutlinedTextField(
+                                value = keyInput,
+                                onValueChange = { keyInput = it },
+                                label = { Text(if (hasOwnKey) "Replace OpenRouter key" else "OpenRouter key (optional)") },
+                                placeholder = { Text(if (hasOwnKey) "•••• (saved)" else "Not set") },
+                                singleLine = true,
+                                visualTransformation = PasswordVisualTransformation(),
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                            if (hasOwnKey) {
+                                Text(
+                                    "A key is saved on this phone. It can't be shown here.",
+                                    color = TextSecondary, fontSize = 12.sp,
+                                    modifier = Modifier.padding(top = 4.dp)
+                                )
+                                Spacer(Modifier.height(8.dp))
+                                OutlinedTextField(
+                                    value = modelInput,
+                                    onValueChange = { modelInput = it },
+                                    label = { Text("Model") },
+                                    singleLine = true,
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                            }
+                            Row(
+                                modifier = Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Button(
+                                    onClick = {
+                                        if (keyInput.isNotBlank()) {
+                                            settingsViewModel.saveOpenRouterKey(keyInput)
+                                            keyInput = ""
+                                        }
+                                        if (hasOwnKey) settingsViewModel.saveOpenRouterModel(modelInput)
+                                        saved = true
+                                    },
+                                    colors = ButtonDefaults.buttonColors(containerColor = Cyan)
+                                ) {
+                                    Text(if (saved) "Saved" else "Save")
+                                }
+                                Spacer(Modifier.weight(1f))
+                                if (hasOwnKey) {
+                                    TextButton(onClick = { settingsViewModel.removeOpenRouterKey() }) {
+                                        Text("Remove key", color = Coral, fontSize = 13.sp)
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    SettingsPage.FONT_LICENSES -> FontLicenses()
+                }
+                Spacer(Modifier.height(24.dp))
+            }
         }
     }
+}
+
+/** Settings' pages. MAIN is the list; every other page opens from it and Back returns to it. */
+private enum class SettingsPage(val title: String) {
+    MAIN("Settings"),
+    APPEARANCE("Appearance"),
+    UNITS("Units"),
+    WIDGET("Widget"),
+    NOTIFICATIONS("Notifications"),
+    AI("AI assistant"),
+    FONT_LICENSES("Font licenses")
+}
+
+private fun themeLabel(t: ThemePreference) = when (t) {
+    ThemePreference.LIGHT -> "Light"
+    ThemePreference.DARK -> "Dark"
+    ThemePreference.SYSTEM -> "System theme"
+}
+
+internal data class RowSummary(val text: String, val warn: Boolean = false)
+
+/** The Notifications row's summary. Flags a notification that's on but can't work because
+ * background location is missing — otherwise it fails silently. */
+internal fun notificationsSummary(alerts: Boolean, status: Boolean, backgroundLocation: Boolean): RowSummary {
+    val on = listOfNotNull("Severe alerts".takeIf { alerts }, "Current conditions".takeIf { status })
+    return when {
+        on.isEmpty() -> RowSummary("Off")
+        !backgroundLocation -> RowSummary("Needs location all the time", warn = true)
+        else -> RowSummary(on.joinToString(" · "))
+    }
+}
+
+internal fun aiSummary(a: AiAvailability) = when (a) {
+    AiAvailability.CHECKING -> "Checking…"
+    AiAvailability.ON_DEVICE -> "On-device AI"
+    AiAvailability.PREPARING -> "On-device AI is being set up"
+    AiAvailability.OWN_KEY -> "Your OpenRouter key"
+    AiAvailability.NONE -> "Quick answers only — add a key for AI"
 }
 
 /**
@@ -445,20 +580,125 @@ internal const val BACKGROUND_LOCATION_DISCLOSURE =
         "used for ads or shared with anyone else.\n\nOn the next screen, choose \"Allow all the " +
         "time\"."
 
-/** A heading above one card of related rows. */
+/** A heading (and optional one-line note) above one card of related rows. */
 @Composable
-private fun SettingsGroup(title: String, content: @Composable () -> Unit) {
+private fun SettingsGroup(title: String, subtitle: String? = null, content: @Composable () -> Unit) {
     Text(
         title.uppercase(),
         color = TextSecondary,
         fontSize = 11.sp,
         fontWeight = FontWeight.SemiBold,
         letterSpacing = 0.8.sp,
-        modifier = Modifier.padding(start = 4.dp, top = 20.dp, bottom = 8.dp)
+        modifier = Modifier.padding(start = 4.dp, top = 20.dp, bottom = if (subtitle == null) 8.dp else 2.dp)
     )
+    if (subtitle != null) {
+        Text(subtitle, color = TextSecondary, fontSize = 12.sp, modifier = Modifier.padding(start = 4.dp, bottom = 8.dp))
+    }
     GlassCard(modifier = Modifier.fillMaxWidth()) {
         Column { content() }
     }
+}
+
+/** A row on the main list: the page's name, a one-line summary of what's set there, and a
+ * chevron. [warn] shows the summary in amber, for something that needs attention. */
+@Composable
+private fun NavRow(title: String, summary: String, warn: Boolean = false, onClick: () -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .padding(vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(title, color = TextPrimary, fontSize = 15.sp, fontWeight = FontWeight.Medium)
+            Spacer(Modifier.height(2.dp))
+            Text(
+                summary, color = if (warn) Amber else TextSecondary, fontSize = 13.sp,
+                maxLines = 1, overflow = TextOverflow.Ellipsis
+            )
+        }
+        Icon(Icons.Filled.ChevronRight, contentDescription = null, tint = TextSecondary, modifier = Modifier.size(20.dp))
+    }
+}
+
+/** One font choice, its name and a sample line both set in that font. */
+@Composable
+private fun FontRow(font: AppFont, selected: Boolean, onClick: () -> Unit) {
+    val family = remember(font) { font.fontFamily() ?: FontFamily.Default }
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .selectable(selected = selected, role = Role.RadioButton, onClick = onClick)
+            .padding(vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        RadioButton(
+            selected = selected, onClick = null,
+            colors = RadioButtonDefaults.colors(selectedColor = Cyan, unselectedColor = TextSecondary)
+        )
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Text(font.label, color = TextPrimary, fontSize = 16.sp, fontFamily = family)
+            Text(
+                if (font == AppFont.DEFAULT) "Your phone's font" else "Partly cloudy, 72° · light breeze",
+                color = TextSecondary, fontSize = 13.sp, fontFamily = family
+            )
+        }
+    }
+}
+
+/** A short note under a page's cards. */
+@Composable
+private fun PageNote(text: String) {
+    Text(
+        text, color = TextSecondary, fontSize = 12.sp, lineHeight = 17.sp,
+        modifier = Modifier.padding(start = 4.dp, end = 4.dp, top = 10.dp)
+    )
+}
+
+/** Each bundled font's licence, which the licences themselves require the app to carry. One
+ * card per licence file, listing the fonts it covers; tap to read the full text. */
+@Composable
+private fun FontLicenses() {
+    val context = LocalContext.current
+    val byFile = remember { AppFont.entries.filter { it.licenseFile != null }.groupBy { it.licenseFile!! } }
+    var open by rememberSaveable { mutableStateOf<String?>(null) }
+    PageNote("SkySpeak bundles these open fonts so they work offline. Each is used under its licence below.")
+    byFile.forEach { (file, fonts) ->
+        SettingsGroup(fonts.joinToString(", ") { it.label }) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable { open = if (open == file) null else file }
+                    .padding(vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(licenseName(file), color = TextPrimary, fontSize = 15.sp, modifier = Modifier.weight(1f))
+                Icon(
+                    if (open == file) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
+                    contentDescription = if (open == file) "Hide licence" else "Show licence",
+                    tint = TextSecondary, modifier = Modifier.size(20.dp)
+                )
+            }
+            if (open == file) {
+                val text = remember(file) {
+                    runCatching { context.assets.open("font_licenses/$file").bufferedReader().use { it.readText() } }
+                        .getOrDefault("Couldn't load this licence.")
+                }
+                Text(
+                    text, color = TextSecondary, fontSize = 11.sp, lineHeight = 15.sp,
+                    fontFamily = FontFamily.Monospace, modifier = Modifier.padding(bottom = 12.dp)
+                )
+            }
+        }
+    }
+}
+
+private fun licenseName(file: String) = when {
+    file.startsWith("Ubuntu") -> "Ubuntu Font Licence 1.0"
+    file.startsWith("DejaVu") -> "DejaVu Fonts License (Bitstream Vera)"
+    else -> "SIL Open Font License 1.1"
 }
 
 @Composable
@@ -466,12 +706,15 @@ private fun RowDivider() {
     HorizontalDivider(color = TextSecondary.copy(alpha = 0.14f), thickness = 1.dp)
 }
 
-/** A title above a row of mutually exclusive [OptionPill]s (radio-button semantics, A10). */
+/** A row of mutually exclusive [OptionPill]s (radio-button semantics, A10), with an optional
+ * title above it. */
 @Composable
-private fun ChoiceRow(title: String, pills: @Composable RowScope.() -> Unit) {
+private fun ChoiceRow(title: String?, pills: @Composable RowScope.() -> Unit) {
     Column(Modifier.padding(vertical = 12.dp)) {
-        Text(title, color = TextPrimary, fontSize = 15.sp, fontWeight = FontWeight.Medium)
-        Spacer(Modifier.height(10.dp))
+        if (title != null) {
+            Text(title, color = TextPrimary, fontSize = 15.sp, fontWeight = FontWeight.Medium)
+            Spacer(Modifier.height(10.dp))
+        }
         Row(Modifier.selectableGroup(), horizontalArrangement = Arrangement.spacedBy(8.dp), content = pills)
     }
 }

@@ -251,7 +251,10 @@ class WeatherRepository(private val context: Context) {
                 icon = r.hourly?.weatherCode?.getOrNull(i) ?: 0,
                 isDay = isHourDay,
                 precipChance = r.hourly?.precipitationProbability?.getOrNull(i),
-                feelsLikeC = r.hourly?.apparentTemperature?.getOrNull(i)?.roundToInt() ?: hourTemp
+                feelsLikeC = r.hourly?.apparentTemperature?.getOrNull(i)?.roundToInt() ?: hourTemp,
+                windSpeed = r.hourly?.windSpeed?.getOrNull(i)?.roundToInt(),
+                windGust = r.hourly?.windGusts?.getOrNull(i)?.roundToInt(),
+                snowfall = r.hourly?.snowfall?.getOrNull(i)
             )
             // The "Now" cell shows the same 15-minute `current` reading as the hero, not the
             // hour slot's forecast, so the two can't disagree by a degree (R8). Done here, not at
@@ -350,7 +353,8 @@ class WeatherRepository(private val context: Context) {
                         snowfallSum = dSnowSum.getOrNull(i),
                         windGustMaxKmh = dWindGust.getOrNull(i)?.roundToInt(),
                         tips = buildDayOutlookTips(tipsCodeForDay, dayHigh, dayLow, dayPop, dayWindMax, units),
-                        dayHourly = dayHourly
+                        dayHourly = dayHourly,
+                        date = dayDate
                     )
                 )
             }

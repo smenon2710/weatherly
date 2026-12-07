@@ -31,6 +31,8 @@ class MainActivity : ComponentActivity() {
         setContent {
             val weatherViewModel: WeatherViewModel = viewModel()
             val themePreference by weatherViewModel.themePreference.collectAsStateWithLifecycle()
+            val appFont by weatherViewModel.appFont.collectAsStateWithLifecycle()
+            val fontOnBigTemperature by weatherViewModel.fontOnBigTemperature.collectAsStateWithLifecycle()
             val systemDark = isSystemInDarkTheme()
             val darkTheme = when (themePreference) {
                 ThemePreference.LIGHT -> false
@@ -38,7 +40,7 @@ class MainActivity : ComponentActivity() {
                 ThemePreference.SYSTEM -> systemDark
             }
 
-            WeatherlyTheme(darkTheme = darkTheme) {
+            WeatherlyTheme(darkTheme = darkTheme, font = appFont, fontOnBigTemperature = fontOnBigTemperature) {
                 var screen by rememberSaveable { mutableStateOf(Screen.WEATHER) }
 
                 val units by weatherViewModel.units.collectAsStateWithLifecycle()
@@ -69,6 +71,10 @@ class MainActivity : ComponentActivity() {
                             onThemePreferenceChange = weatherViewModel::setThemePreference,
                             units = units,
                             onUnitsChange = weatherViewModel::setUnits,
+                            appFont = appFont,
+                            onAppFontChange = weatherViewModel::setAppFont,
+                            fontOnBigTemperature = fontOnBigTemperature,
+                            onFontOnBigTemperatureChange = weatherViewModel::setFontOnBigTemperature,
                             onBack = { screen = Screen.WEATHER }
                         )
                     }

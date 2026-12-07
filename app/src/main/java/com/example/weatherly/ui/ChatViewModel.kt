@@ -126,7 +126,7 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
         activeStreamJob = viewModelScope.launch {
             try {
                 val history = _messages.value
-                val system = repository.systemPrompt(weather, units)
+                val system = repository.systemPrompt(weather, units, prompt)
                 when (refreshAvailability()) {
                     AiAvailability.ON_DEVICE -> {
                         val failure = runCatching { stream(onDevice.stream(system, history)) }

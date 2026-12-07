@@ -29,6 +29,7 @@ recorded there too, as is C1(c). Still open:
 
 | # | Problem | Where | Fix |
 |---|---|---|---|
+| C2 | **versionCode 18 is not promoted** (2026-12-07): its chat used the wrong day for named dates, "tonight" and "tomorrow afternoon", and picked a windy advisory day as the best day out. Fixed (see `IMPROVEMENTS.md`); ships as versionCode 19 together with the user-requested additions of 2026-12-07: the font setting, the new Settings layout, the cleaner weather-screen top and the daylight dial. All 15 spike questions answered correctly on the Pixel across the 2026-12-07 runs; re-run the full set on the release build before Closed. | Release | Follow `PLAYSTORE_LAUNCH.md` "versionCode 19". Add any other issue seen in 18 here first. |
 | C1 | **On-device chat: two paths not yet seen on a screen** (2026-12-06). PREPARING (Nano downloading) and OWN_KEY are unit-tested for the choice only. C1(c) is fixed (see `IMPROVEMENTS.md`). | `ChatViewModel` | Check both before release where a phone allows it. |
 | — | **Not yet seen on a screen:** the "Couldn't check weather alerts right now" line (R1b) needs NWS to fail while the forecast loads; the R5 animation fix only shows after days of uptime. | — | Watch for both in testing. |
 
@@ -77,9 +78,9 @@ No code needed unless a check turns something up.
   of versionCode 17, signed with Play's app-signing key, so no locally built APK installs over it
   (see `CLAUDE.md`'s "Test device vs. Production"). Debug builds now use the `.debug` app id and
   install beside it.
-- **versionCode 18 (1.0.17) — in Internal Testing since 2026-12-07.** Next: the Pixel check after
-  the Play Store update, then Closed Testing and Production (checklist in `PLAYSTORE_LAUNCH.md`'s
-  "versionCode 18" section). Watch Android Vitals once it's in Production.
+- **versionCode 18 (1.0.17) — in Internal Testing since 2026-12-07, not to be promoted.** Chat
+  issues found in it are fixed for versionCode 19 (1.0.18), which goes Internal → Closed →
+  Production per `PLAYSTORE_LAUNCH.md`'s "versionCode 19" section.
 - **Shared OpenRouter key (versionCode 18).** It was found dead on 2026-12-06 (401 "User not
   found"), so AI chat in versionCode 17 fails for everyone without their own key until 18 ships.
   Before 18 goes to Production: update the Data safety form — chat questions no longer go to
@@ -95,7 +96,6 @@ Not started. Roughly smallest first.
 
 | Item | Notes | Effort |
 |---|---|---|
-| Notification setup status in Settings | Both toggles can be on while background location is missing, and the worker then does nothing silently. Show "Ready" / "Needs background location" / "Battery restricted" with the existing action buttons. | Small |
 | Share current weather (#30) | Share button in the header; plain-text summary via `ACTION_SEND`. No new dependency. | Half a day |
 | In-app review prompt (#35, remainder) | The Settings "Rate on Google Play" link exists. Still open: the Play In-App Review API, triggered after a good interaction. | Half a day |
 | Play Store screenshot overlays (#34) | Short text callouts on the screenshots; asset work only. | Half a day |

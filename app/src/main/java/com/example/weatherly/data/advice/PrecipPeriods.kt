@@ -27,6 +27,29 @@ object PrecipPeriods {
         val hourIndexes: List<Int>
     )
 
+    /**
+     * The hours the chat describes: the 24-hour window from "Now", then the rest of tomorrow from
+     * tomorrow's own hourly breakdown, so "tomorrow afternoon" is covered at any time of day. At
+     * 11 AM the window ends at 10 AM tomorrow, and asked about tomorrow afternoon Gemini Nano
+     * quoted this evening's gusts (2026-12-07). Window hours from an older cache get their wind and
+     * snowfall from the window's own lists.
+     */
+    fun chatHours(w: WeatherData): List<HourEntry> {
+        val window = w.hourly.mapIndexed { i, h ->
+            h.copy(
+                windSpeed = h.windSpeed ?: w.hourlyWind.getOrNull(i),
+                windGust = h.windGust ?: w.hourlyWindGust.getOrNull(i),
+                snowfall = h.snowfall ?: w.hourlySnowfall.getOrNull(i)
+            )
+        }
+        val tomorrow = w.daily.getOrNull(1)?.dayHourly.orEmpty()
+        if (window.isEmpty() || tomorrow.isEmpty()) return window
+        // Hours of tomorrow already in the window: everything from its "12 AM" on.
+        val midnight = window.indexOfFirst { it.hourLabel == "12 AM" }
+        val alreadyIn = if (midnight < 0) 0 else window.size - midnight
+        return window + tomorrow.drop(alreadyIn)
+    }
+
     private fun clock(label: String): Int? {
         val m = Regex("""^(\d{1,2}) (AM|PM)$""").matchEntire(label) ?: return null
         val h = m.groupValues[1].toInt() % 12
@@ -75,6 +98,33 @@ object PrecipPeriods {
     private val PART_WORDS = Regex("""\b(tonight|overnight|morning|afternoon|evening)\b""")
 
     /**
+     * Which of [periods] (from [of]) a question names: "tonight" is this evening plus overnight
+     * (the rest of the night after midnight), "overnight" the coming night, "tomorrow afternoon"
+     * the next day's afternoon. Empty when none, when a named part is already over, or for
+     * "tomorrow morning" asked after midnight (which morning is meant is unclear).
+     */
+    fun askedParts(text: String, periods: List<Period>): List<Int> {
+        val t = text.lowercase()
+        val tomorrow = Regex("""\btomorrow\b""").containsMatchIn(t)
+        val afterMidnight = periods.firstOrNull()?.let { it.day == 0 && it.part == 0 } == true
+        fun at(day: Int, part: Int) = periods.indexOfFirst { it.day == day && it.part == part }.takeIf { it >= 0 }
+        return PART_WORDS.findAll(t).flatMap { m ->
+            when (m.value) {
+                "tonight" -> if (afterMidnight) listOf(at(0, 0)) else listOf(at(0, 3), at(1, 0))
+                "overnight" -> listOf(if (afterMidnight) at(0, 0) else at(1, 0))
+                else -> {
+                    val part = when (m.value) { "morning" -> 1; "afternoon" -> 2; else -> 3 }
+                    when {
+                        !tomorrow -> listOf(at(0, part))
+                        afterMidnight -> emptyList()
+                        else -> listOf(at(1, part))
+                    }
+                }
+            }
+        }.filterNotNull().distinct().toList()
+    }
+
+    /**
      * A built-in answer to a short rain/umbrella/snow question about one part of the day — "will
      * it rain this evening?", "umbrella for tonight?" — or null to leave it to the AI: longer or
      * mixed questions, other days, and "tomorrow morning" asked after midnight (which morning is
@@ -88,7 +138,8 @@ object PrecipPeriods {
         if (parts.size != 1) return null
         if (Regex("""\b(week|weekend|(mon|tues|wednes|thurs|fri|satur|sun)day)\b""").containsMatchIn(t)) return null
         val tomorrow = "tomorrow" in t
-        val periods = of(w.hourly)
+        val hours = chatHours(w)
+        val periods = of(hours)
         if (periods.isEmpty()) return null
         val afterMidnight = periods.first().let { it.day == 0 && it.part == 0 }
         val picked: List<Period> = when (val p = parts.single()) {
@@ -107,7 +158,7 @@ object PrecipPeriods {
         val idx = picked.flatMap { it.hourIndexes }
         val top = picked.maxBy { it.peak ?: -1 }
         val peak = top.peak ?: 0
-        val snow = idx.any { (w.hourlySnowfall.getOrNull(it) ?: 0.0) > 0.0 }
+        val snow = idx.any { (hours[it].snowfall ?: 0.0) > 0.0 }
         val kind = if (snow) "snow" else "rain"
         // "(later today)" helps the model; in a reply it would sit next to the time span.
         val name = picked.first().name.removeSuffix(" (later today)").replaceFirstChar { it.uppercase() } +

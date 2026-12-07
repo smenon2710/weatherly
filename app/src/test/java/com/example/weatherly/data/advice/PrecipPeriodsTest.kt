@@ -98,4 +98,17 @@ class PrecipPeriodsTest {
         assertEquals(listOf("this evening", "overnight", "tomorrow morning"), p.map { it.name })
         assertEquals(listOf(60, 5, 40), p.map { it.peak })
     }
+
+    @Test fun `asked parts of the day`() {
+        fun h(label: String) = HourEntry(label, 50, 3, false, 0)
+        val evening = PrecipPeriods.of(listOf(h("Now"), h("11 PM"), h("12 AM"), h("6 AM"), h("1 PM")))
+        // 0 this evening, 1 overnight, 2 tomorrow morning, 3 tomorrow afternoon
+        org.junit.Assert.assertEquals(listOf(0, 1), PrecipPeriods.askedParts("windy tonight?", evening))
+        org.junit.Assert.assertEquals(listOf(1), PrecipPeriods.askedParts("How cold overnight?", evening))
+        org.junit.Assert.assertEquals(listOf(3), PrecipPeriods.askedParts("tomorrow afternoon drive?", evening))
+        org.junit.Assert.assertEquals(emptyList<Int>(), PrecipPeriods.askedParts("this morning?", evening)) // already over
+        val night = PrecipPeriods.of(listOf(h("Now"), h("2 AM"), h("7 AM")))
+        org.junit.Assert.assertEquals(listOf(0), PrecipPeriods.askedParts("cold tonight?", night))
+        org.junit.Assert.assertEquals(emptyList<Int>(), PrecipPeriods.askedParts("tomorrow morning?", night))
+    }
 }

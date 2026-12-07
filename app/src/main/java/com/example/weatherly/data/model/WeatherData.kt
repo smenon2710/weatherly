@@ -166,7 +166,14 @@ data class HourEntry(
     val precipChance: Int?,
     // Defaults to tempC so existing call sites (Previews.kt) that predate this field still
     // compile with a reasonable placeholder — WeatherRepository always passes the real value.
-    val feelsLikeC: Int = tempC
+    val feelsLikeC: Int = tempC,
+    // Sustained wind, gusts (both in the user's wind unit) and snowfall for this hour, so the
+    // chat can describe any hour of tomorrow, not just the 24-hour window. Null in a cache written
+    // before these fields existed (the window's own hourlyWind/hourlyWindGust/hourlySnowfall
+    // lists still cover those hours).
+    val windSpeed: Int? = null,
+    val windGust: Int? = null,
+    val snowfall: Double? = null
 )
 
 data class DayEntry(
@@ -196,5 +203,8 @@ data class DayEntry(
     // per-hour extraction so any hour appearing in both lists (e.g. this evening's hours, for
     // Today's own entry) always shows identical values — see WeatherRepository.hourEntryAt().
     // Same defaulting reason as WeatherData.alerts.
-    val dayHourly: List<HourEntry> = emptyList()
+    val dayHourly: List<HourEntry> = emptyList(),
+    // The day's local date, "2026-12-10". Lets chat match "Dec 10" to this day. Null in a cache
+    // written before this field existed; same defaulting reason as WeatherData.alerts.
+    val date: String? = null
 )

@@ -2,6 +2,7 @@ package com.example.weatherly.data.prefs
 
 import android.content.Context
 import com.example.weatherly.data.model.SavedPlace
+import com.example.weatherly.data.model.AppFont
 import com.example.weatherly.data.model.ThemePreference
 import com.example.weatherly.data.model.TrackedAlert
 import com.example.weatherly.data.model.UnitSystem
@@ -176,6 +177,22 @@ class PreferencesStore(context: Context) {
         prefs.edit().putString(KEY_THEME, preference.name).apply()
     }
 
+    /** The app font (Settings → Appearance). Default is the phone's own font. */
+    fun getAppFont(): AppFont = AppFont.fromName(prefs.getString(KEY_APP_FONT, null))
+
+    fun setAppFont(font: AppFont) {
+        prefs.edit().putString(KEY_APP_FONT, font.name).apply()
+    }
+
+    /** Whether the big temperature on the weather screen uses the app font too. When off it
+     * keeps the phone's font, whose thin weight the hero was designed around — the bundled fonts
+     * come in one weight each. */
+    fun getFontOnBigTemperature(): Boolean = prefs.getBoolean(KEY_FONT_ON_BIG_TEMP, true)
+
+    fun setFontOnBigTemperature(on: Boolean) {
+        prefs.edit().putBoolean(KEY_FONT_ON_BIG_TEMP, on).apply()
+    }
+
     // --- Widget ---------------------------------------------------------------
     /** Whether the home-screen widget's background renders translucent instead of opaque.
      * Defaults to opaque (false) — matches the app's existing card design (GlassCard is always
@@ -214,5 +231,7 @@ class PreferencesStore(context: Context) {
         private const val KEY_BATTERY_PROMPT_ANSWERED = "battery_prompt_answered"
         private const val KEY_WIDGET_TRANSPARENT = "widget_transparent"
         private const val KEY_HAPTICS_ENABLED = "haptics_enabled"
+        private const val KEY_APP_FONT = "app_font"
+        private const val KEY_FONT_ON_BIG_TEMP = "font_on_big_temperature"
     }
 }

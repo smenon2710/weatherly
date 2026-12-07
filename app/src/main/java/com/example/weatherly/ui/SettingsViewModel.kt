@@ -6,6 +6,9 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.weatherly.BuildConfig
 import com.example.weatherly.data.prefs.PreferencesStore
+import com.example.weatherly.data.repository.AiAvailability
+import com.example.weatherly.data.repository.OnDeviceChat
+import com.example.weatherly.data.repository.chooseAvailability
 import com.example.weatherly.notifications.WeatherAlertWorker
 import com.example.weatherly.notifications.WeatherNotificationChannels
 import com.example.weatherly.notifications.WeatherNotificationScheduler
@@ -30,11 +33,33 @@ class SettingsViewModel(app: Application) : AndroidViewModel(app) {
     fun saveOpenRouterKey(key: String) {
         prefs.setOpenRouterKey(key)
         _hasOwnOpenRouterKey.value = prefs.hasOwnOpenRouterKey()
+        refreshAiAvailability()
     }
 
     fun removeOpenRouterKey() {
         prefs.setOpenRouterKey("")
         _hasOwnOpenRouterKey.value = prefs.hasOwnOpenRouterKey()
+        refreshAiAvailability()
+    }
+
+    /** Which engine answers chat on this phone — the AI assistant row's summary. Same choice as
+     * ChatViewModel makes (chooseAvailability). */
+    private val onDevice = OnDeviceChat()
+    private val _aiAvailability = MutableStateFlow(AiAvailability.CHECKING)
+    val aiAvailability: StateFlow<AiAvailability> = _aiAvailability.asStateFlow()
+
+    private fun refreshAiAvailability() {
+        viewModelScope.launch {
+            _aiAvailability.value = chooseAvailability(onDevice.status(), prefs.hasOwnOpenRouterKey())
+        }
+    }
+
+    init {
+        refreshAiAvailability()
+    }
+
+    override fun onCleared() {
+        onDevice.close()
     }
 
     fun saveOpenRouterModel(model: String) {

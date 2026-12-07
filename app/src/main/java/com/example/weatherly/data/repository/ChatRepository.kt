@@ -1,6 +1,11 @@
 package com.example.weatherly.data.repository
 
+import com.example.weatherly.util.dayLengthMinutes
+import com.example.weatherly.util.daylightTrend
+import com.example.weatherly.util.durationText
+import com.example.weatherly.data.advice.AskedDays
 import com.example.weatherly.data.advice.PrecipPeriods
+import com.example.weatherly.data.model.DayEntry
 import com.example.weatherly.data.model.ChatApiMessage
 import com.example.weatherly.data.model.ChatCompletionRequest
 import com.example.weatherly.data.model.ChatMessage
@@ -20,6 +25,8 @@ import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import java.text.SimpleDateFormat
+import java.time.LocalDate
+import java.time.ZoneId
 import java.util.Date
 import java.util.Locale
 import kotlin.random.Random
@@ -54,8 +61,9 @@ class ChatRepository {
             )
         }
 
+        val question = history.lastOrNull { it.role == ChatRole.USER && !it.isError }?.text
         val messages = buildList {
-            add(ChatApiMessage("system", systemPrompt(weather, units)))
+            add(ChatApiMessage("system", systemPrompt(weather, units, question)))
             history.filterNot { it.isError }.takeLast(10).forEach {
                 add(ChatApiMessage(if (it.role == ChatRole.USER) "user" else "assistant", it.text))
             }
@@ -151,7 +159,9 @@ class ChatRepository {
 
     // internal, not private, only so the debug-only NanoSpikeActivity can send the identical prompt to
     // on-device Gemini Nano for comparison.
-    internal fun systemPrompt(w: WeatherData?, units: UnitSystem): String {
+    // [question] is the user's latest message: when it names a day, the prompt ends by pointing at
+    // that day's line (see [askedDaysNote]).
+    internal fun systemPrompt(w: WeatherData?, units: UnitSystem, question: String? = null): String {
         val now = SimpleDateFormat("EEEE d MMM, h:mm a", Locale.getDefault()).format(Date())
         val rules = """
             You are SkySpeak's friendly weather assistant. Today is $now.
@@ -163,8 +173,9 @@ class ChatRepository {
             If an active advisory in the data could affect the question (e.g. a driving question
             while an advisory is active), mention it even if not asked directly, using its exact
             name from the data — never a different advisory type.
-            When asked to pick a day for an outdoor activity, prefer the day with the lowest
-            precip chance and the lightest wind, then a comfortable temperature.
+            When asked for the best day this week for an outdoor activity, name the "best for
+            outdoor plans" day from WEEK AT A GLANCE. When the user names the days to choose
+            between, choose only among those days.
             The data distinguishes rain from snow explicitly (e.g. "rain: 0.4 mm" vs "snowing: 1.2
             cm", or "(2.1 cm snow)" next to an hour/day) — a "% precip" figure alone only means
             *some* precipitation is possible, not which kind, so always use the explicit rain/snow
@@ -175,6 +186,8 @@ class ChatRepository {
             the current hour's figure. A part marked dry has no rain or snow expected. If it isn't
             clear which day the user means (e.g. "tomorrow morning" asked after midnight), say
             which day and date your answer is for.
+            For temperature or wind in a part of the day, use TEMPERATURE AND WIND BY PART OF DAY;
+            never take them from another day's line.
             Lead with the relevant conditions, then the suggestion. Keep units as shown.
             If the data doesn't cover something (e.g. days far ahead), say so briefly.
             Only answer questions about weather, this forecast, or weather-driven practical
@@ -192,6 +205,8 @@ class ChatRepository {
             to another day. For a question about a particular day, use that day's own line.
             For "warmest", "coldest", "wettest" or "driest" questions, use the WEEK AT A GLANCE
             line as given rather than working it out again.
+            For sunrise, sunset, or whether days are getting longer or shorter, use the DAYLIGHT
+            line and the day lines as given; never work the trend out yourself.
             Reply in plain conversational text only — no markdown. Never use **bold**,
             *italics*, backticks, bullet/numbered lists, or headings; the chat screen displays
             your reply as-is, so markdown syntax would show up as literal asterisks and symbols
@@ -200,8 +215,74 @@ class ChatRepository {
 
         val brief = w?.let { weatherBrief(it, units) }
             ?: "No live weather is loaded right now. Ask the user to open the weather screen first."
+        val notes = if (w != null && question != null) {
+            listOfNotNull(askedPartsNote(question, w, units), askedDaysNote(question, w, units))
+        } else emptyList()
 
-        return "$rules\n\nWEATHER DATA:\n$brief"
+        return "$rules\n\nWEATHER DATA:\n$brief" + notes.joinToString("") { "\n\n$it" }
+    }
+
+    /**
+     * When the question names a part of the day ("overnight", "tomorrow afternoon"), that part's
+     * temperature, wind and precipitation repeated at the end of the prompt. With only the
+     * part-of-day lines, "How cold will it get overnight?" got this evening's 30°F and 30 mph
+     * gusts instead of overnight's 34–37°F and 13 mph (Gemini Nano, 2026-12-07).
+     */
+    internal fun askedPartsNote(question: String, w: WeatherData, units: UnitSystem): String? {
+        val hours = PrecipPeriods.chatHours(w)
+        val asked = PrecipPeriods.askedParts(question, PrecipPeriods.of(hours))
+        if (asked.isEmpty()) return null
+        val tempWind = tempWindByPartOfDay(hours, units)
+        val precip = precipByPartOfDay(hours)
+        return buildString {
+            appendLine("THE QUESTION IS ABOUT " + (if (asked.size == 1) "THIS PART" else "THESE PARTS") +
+                " OF THE DAY — answer from " + (if (asked.size == 1) "it" else "them") + ", not from any other part:")
+            // The precip entry starts with the same "name (span): "; keep only its verdict.
+            asked.forEach { appendLine("- ${tempWind[it]}; precip ${precip[it].substringAfter("): ")}") }
+        }.trim()
+    }
+
+    /**
+     * When the question names particular days ("Dec 10", "Thursday"), that day's line repeated at
+     * the end of the prompt, next to the question. With only the day-by-day list, Gemini Nano
+     * answered "will the weather be good on Dec 10" from tomorrow's line about one time in five.
+     * A named date outside the forecast gets a note to say so rather than borrow another day.
+     */
+    internal fun askedDaysNote(question: String, w: WeatherData, units: UnitSystem): String? {
+        val days = w.daily.take(7)
+        val asked = AskedDays.find(question, forecastDates(w, days))
+        if (asked.days.isEmpty() && asked.outside.isEmpty()) return null
+        return buildString {
+            if (asked.days.isNotEmpty()) {
+                // The day named in the heading: headed "THIS DAY", Nano answered a Dec 10 question
+                // with "The high today is 49°F". Without "only among these", "Thursday or Friday?"
+                // got Tuesday (2026-12-07).
+                appendLine(
+                    if (asked.days.size == 1) {
+                        val i = asked.days.single()
+                        val name = dayName(i, days[i])
+                        "THE QUESTION IS ABOUT $name" + (if (i >= 2) " ($i days from today, not today)" else "") +
+                            " — answer from this line and call the day \"$name\":"
+                    } else "THE QUESTION IS ABOUT THESE DAYS — answer from these lines, and if the user is choosing, choose only among these days:"
+                )
+                asked.days.forEach { appendLine("- " + dayLine(it, days[it], w, units)) }
+            }
+            if (asked.outside.isNotEmpty()) {
+                append("The question also names ${asked.outside.joinToString(", ")}, which this forecast doesn't cover " +
+                    "(it runs from Today to ${days.last().fullDateLabel}). Say there's no forecast for that day yet; " +
+                    "never answer it with another day's numbers.")
+            }
+        }.trim()
+    }
+
+    /** Each forecast day's local date: from [DayEntry.date], or counted from today at the viewed
+     * place for a cache saved before that field existed. */
+    private fun forecastDates(w: WeatherData, days: List<DayEntry>): List<LocalDate> {
+        val parsed = days.map { d -> d.date?.let { runCatching { LocalDate.parse(it) }.getOrNull() } }
+        if (parsed.all { it != null }) return parsed.filterNotNull()
+        val zone = w.timezone?.let { runCatching { ZoneId.of(it) }.getOrNull() } ?: ZoneId.systemDefault()
+        val today = LocalDate.now(zone)
+        return days.indices.map { today.plusDays(it.toLong()) }
     }
 
     private fun weatherBrief(w: WeatherData, units: UnitSystem): String {
@@ -247,13 +328,25 @@ class ChatRepository {
         }
         if (line.isNotEmpty()) sb.appendLine("Right now: " + line.joinToString(", "))
         if (w.sunrise != null || w.sunset != null) {
-            sb.appendLine("Sunrise ${w.sunrise ?: "?"}, sunset ${w.sunset ?: "?"}")
+            // The trend is worked out here, in the same words the Daylight sheet uses: with only
+            // today's times, Nano said days were getting longer in early December (2026-12-07).
+            val today = w.daily.firstOrNull()?.let(::dayLengthMinutes)
+            sb.appendLine("DAYLIGHT: today sunrise ${w.sunrise ?: "?"}, sunset ${w.sunset ?: "?"}" +
+                (today?.let { " (${durationText(it)} of daylight)" } ?: "") +
+                (daylightTrend(w.daily.take(7))?.let { ". $it" } ?: ""))
         }
         // Worked out here, not left to the model: asked about the evening, Gemini Nano quoted the
         // current hour's rain chance as the whole evening's (C1c, 2026-12-06).
         // Before the hour-by-hour list, so the model reads the summary first.
-        precipByPartOfDay(w.hourly).takeIf { it.isNotEmpty() }?.let {
+        val chatHours = PrecipPeriods.chatHours(w)
+        precipByPartOfDay(chatHours).takeIf { it.isNotEmpty() }?.let {
             sb.appendLine("PRECIP BY PART OF DAY (use these words; the chance is the highest hour in each part): " + it.joinToString("; "))
+        }
+        // Same parts of the day, with temperature and wind: with only the next 12 hours' temperature
+        // and rain chance, "is tonight good for grilling?" at 11 AM got Friday's wind and Saturday's
+        // low (2026-12-07).
+        tempWindByPartOfDay(chatHours, units).takeIf { it.isNotEmpty() }?.let {
+            sb.appendLine("TEMPERATURE AND WIND BY PART OF DAY (\"tonight\" = this evening plus overnight): " + it.joinToString("; "))
         }
         val hours = w.hourly.take(12)
         if (hours.isNotEmpty()) {
@@ -274,37 +367,78 @@ class ChatRepository {
         val days = w.daily.take(7)
         if (days.isNotEmpty()) {
             sb.appendLine("Day by day:")
-            days.forEachIndexed { i, d ->
-                sb.appendLine("- ${dayName(i, d)}: high ${d.highC}$t, low ${d.lowC}$t, ${d.phrase ?: ""}" +
-                    (d.precipProbMax?.let { ", ${it}% precip" } ?: "") +
-                    (d.snowfallSum?.takeIf { it > 0.0 }?.let { " (${fmt1(it)}${w.snowUnit} snow)" } ?: "") +
-                    (d.windMaxKmh?.let { ", wind up to $it ${w.windUnit}" } ?: "") +
-                    (d.windGustMaxKmh?.let { ", gusts up to $it ${w.windUnit}" } ?: ""))
-            }
+            days.forEachIndexed { i, d -> sb.appendLine("- " + dayLine(i, d, w, units)) }
             // Worked out here rather than left to the model: asked "which day will be the
             // warmest?", Gemini Nano picked today at 53°F over tomorrow at 64°F.
             if (days.size > 1) {
                 val warmest = days.indices.maxBy { days[it].highC }
                 val coldest = days.indices.minBy { days[it].lowC }
                 val wettest = days.indices.maxBy { days[it].precipProbMax ?: 0 }
-                val driest = days.indices.minBy { days[it].precipProbMax ?: 0 }
+                // Lowest chance, then lightest wind: with today, Tuesday, Wednesday and Saturday
+                // all at 0%, Nano named today — wind advisory, 43 mph gusts — the best day for a
+                // long run (2026-12-07).
+                val calm = compareBy<Int>({ days[it].precipProbMax ?: 0 }, { days[it].windGustMaxKmh ?: days[it].windMaxKmh ?: 0 })
+                val driest = days.indices.minWith(calm)
                 sb.appendLine("WEEK AT A GLANCE: warmest ${dayName(warmest, days[warmest])} (high ${days[warmest].highC}$t); " +
                     "coldest ${dayName(coldest, days[coldest])} (low ${days[coldest].lowC}$t); " +
                     "wettest ${dayName(wettest, days[wettest])} (${days[wettest].precipProbMax ?: 0}% precip); " +
-                    "driest ${dayName(driest, days[driest])} (${days[driest].precipProbMax ?: 0}% precip)")
+                    "driest ${dayName(driest, days[driest])} (${days[driest].precipProbMax ?: 0}% precip); " +
+                    "best for outdoor plans (lowest precip, then lightest wind) ${dayName(driest, days[driest])}")
             }
         }
         return sb.toString().trim()
     }
 
+    private fun dayLine(i: Int, d: DayEntry, w: WeatherData, units: UnitSystem): String {
+        val t = units.tempLabel
+        return "${dayName(i, d)}: high ${d.highC}$t, low ${d.lowC}$t, ${d.phrase ?: ""}" +
+            (d.precipProbMax?.let { ", ${it}% precip" } ?: "") +
+            (d.snowfallSum?.takeIf { it > 0.0 }?.let { " (${fmt1(it)}${w.snowUnit} snow)" } ?: "") +
+            (d.windMaxKmh?.let { ", wind up to $it ${w.windUnit}" } ?: "") +
+            (d.windGustMaxKmh?.let { ", gusts up to $it ${w.windUnit}" } ?: "") +
+            (if (d.sunrise != null && d.sunset != null) ", sunrise ${d.sunrise}, sunset ${d.sunset}" +
+                (dayLengthMinutes(d)?.let { " (${durationText(it)} of daylight)" } ?: "") else "")
+    }
+
     /** "Today", "Tomorrow (Monday, Dec 7)", "Wednesday, Dec 9" — never a bare "Mon". */
-    private fun dayName(i: Int, d: com.example.weatherly.data.model.DayEntry): String = when (i) {
+    private fun dayName(i: Int, d: DayEntry): String = when (i) {
         0 -> "Today"
         1 -> "Tomorrow (${d.fullDateLabel})"
         else -> d.fullDateLabel
     }
 
     private fun fmt1(v: Double): String = String.format(Locale.US, "%.1f", v)
+}
+
+/** The prompt's TEMPERATURE AND WIND BY PART OF DAY entries, e.g. "overnight (12 AM–5 AM): cold,
+ * 39–44°F, feels as low as 33°F, wind up to 12 mph, gusts up to 25 mph". Same parts of the day as
+ * [precipByPartOfDay], over [PrecipPeriods.chatHours]. The word comes first because with numbers
+ * alone Gemini Nano called an evening feeling like 30°F "comfortable" for grilling (2026-12-07). */
+internal fun tempWindByPartOfDay(hours: List<com.example.weatherly.data.model.HourEntry>, units: UnitSystem): List<String> {
+    val unit = units.tempLabel
+    val toF: (Int) -> Double = { if (units == UnitSystem.IMPERIAL) it.toDouble() else it * 9.0 / 5 + 32 }
+    return PrecipPeriods.of(hours).map { p ->
+        val hs = p.hourIndexes.map { hours[it] }
+        val lo = hs.minOf { it.tempC }; val hi = hs.maxOf { it.tempC }
+        val feelsLo = hs.minOf { it.feelsLikeC }; val feelsHi = hs.maxOf { it.feelsLikeC }
+        val wind = hs.mapNotNull { it.windSpeed }.maxOrNull()
+        val gust = hs.mapNotNull { it.windGust }.maxOrNull()
+        val word = when {
+            toF(feelsHi) >= 90 -> "hot"
+            toF(feelsHi) >= 80 -> "warm"
+            toF(feelsLo) <= 32 -> "freezing"
+            toF(feelsLo) < 45 -> "cold"
+            toF(feelsLo) < 55 -> "chilly"
+            else -> "mild"
+        }
+        buildList {
+            add(word)
+            add(if (lo == hi) "$lo$unit" else "$lo–$hi$unit")
+            feelsLo.takeIf { it < lo }?.let { add("feels as low as $it$unit") }
+            wind?.let { add("wind up to $it ${units.windLabel}") }
+            gust?.takeIf { wind == null || it > wind }?.let { add("gusts up to $it ${units.windLabel}") }
+        }.joinToString(", ", prefix = "${p.name} (${p.span}): ")
+    }
 }
 
 /** The prompt's PRECIP BY PART OF DAY entries, e.g. "this evening (now–11 PM): likely (peak 81%

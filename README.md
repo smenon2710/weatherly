@@ -17,17 +17,19 @@ in-app donation link supports the developer if you'd like to.
 - Full-screen animated weather background (rain, snow, fog, clouds, haze, sleet, hail, thunder, freezing rain, and more — 26 conditions in all) driven entirely by real data: WMO code, cloud cover %, visibility, air quality, wind speed, and active NWS alerts. Visible in the hero and in the gaps around cards, which stay fully opaque for legibility.
 - Rain and snow are tracked and shown as genuinely distinct hazards — separate real amounts (not a single ambiguous "precipitation" figure), distinct units where they actually differ (snowfall is cm/in, not mm/in), and the AI assistant and quick-suggestion advice (umbrella, driving, hiking, etc.) all correctly distinguish "it's snowing" from "it's raining" rather than treating a generic precipitation-chance percentage as if it always meant rain
 - Official National Weather Service advisories (severe warnings, watches, air quality alerts — US locations only), no API key, shown as a compact severity-colored strip with full detail sheets
-- Optional background notifications (both off by default): severe-alert start/end notifications and an ongoing current-conditions notification, checked roughly every 30 minutes for the device's current location — in versionCode 16, which is in Google's review for Production (submitted 2026-10-06)
+- Optional background notifications (both off by default): severe-alert start/end notifications and an ongoing current-conditions notification, checked roughly every 30 minutes for the device's current location — in Production since versionCode 16
 - A tap-to-open forecast briefing in plain language: temperature, sky, precipitation, active alerts, and how tomorrow compares with today — generated on-device, no AI call
+- A round 24-hour daylight dial showing where you are in the day and the time to sunset or sunrise, with a week of sunrise, sunset and day-length times (and whether days are getting longer or shorter) one tap away
 - Today's high/low tide times for US coastal locations (NOAA CO-OPS, no API key)
 - Home-screen widget with size-aware layouts, chrono-dynamic content (morning/daytime/night), and Material You dynamic colors
 - Automatic location via FusedLocationProvider + on-device reverse geocoding
+- An uncluttered top: tap the place name to switch places; chat is a floating button that steps aside while you scroll
 - Pull-to-refresh, plus quiet auto-refresh on resume and every 30 minutes
 - Offline-first: the last successful forecast is cached so the app never opens to a blank screen
 - Built-in AI weather assistant that answers practical questions like "can I jog
   this evening?" using your actual forecast — on-device (Gemini Nano) on phones that
   have it, so nothing you type leaves the phone; optional own OpenRouter key elsewhere
-- Settings screen: light/dark/system theme, units, and an optional OpenRouter key/model of your own
+- Settings: a short list of pages with a one-line summary each — light/dark/system theme, the app font (eight bundled open fonts: Ubuntu, Cantarell, DejaVu Sans, Fira Sans and four monospace), units, widget, notifications, and an optional OpenRouter key/model of your own
 - Material 3 UI with full light/dark theme support and Compose previews
 - No weather API key, no credit card, no usage worries for personal use
 
@@ -39,7 +41,7 @@ That's it — there is no key to configure. Open-Meteo requires no authenticatio
 for non-commercial use.
 
 ## AI weather assistant
-The chat icon (top-right of the weather screen) opens an assistant. It needs no
+The chat button (bottom-right of the weather screen) opens an assistant. It needs no
 API key and no paid service:
 
 1. The quick suggestion chips (umbrella, jacket, walk/jog, driving, hiking, what

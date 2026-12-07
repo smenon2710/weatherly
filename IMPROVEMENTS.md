@@ -2037,3 +2037,147 @@ dinner out this evening?" → "This evening (5 PM–11 PM) looks dry — no rain
 rain tonight?" → "The rest of the night (now–5 AM), rain is likely — up to 100% around 2 AM. Take
 an umbrella."; "Will it rain tomorrow morning?" went to on-device AI, which named the day it meant
 (Tuesday, Dec 8, dry).
+
+## Completed — Chat Answers for a Named Date Used the Wrong Day (2026-12-07, for versionCode 19)
+
+**Problem (user report).** Asked "will the weather be good on Dec 10", on-device AI answered with
+tomorrow's forecast. Reproduced on the Pixel 9 Pro (Franklin Township, NJ, Monday Dec 7): one of
+five answers described Tuesday, Dec 8 (46°F, overcast, no rain); the other four used Thursday,
+Dec 10. The prompt's "Thursday, Dec 10" line was correct — Gemini Nano picked the wrong line, it
+didn't invent numbers.
+
+**What changed.**
+- `data/advice/AskedDays.kt` finds the days a question names: "Dec 10", "December 10th", "10th of
+  December", "12/10" (US month/day), "the 10th", a weekday name, "tomorrow", "day after tomorrow".
+  A January date asked in December resolves to next year.
+- `ChatRepository.systemPrompt()` takes the question and, when it names days, ends with "THE
+  QUESTION IS ABOUT THIS DAY — answer from this line, not from any other day:" plus that day's line
+  (`dayLine()`, the same text as the day-by-day list). A named date the forecast doesn't cover gets
+  a note to say there's no forecast for it rather than use another day's numbers. Both Nano and the
+  user's own OpenRouter key get it.
+- `DayEntry.date` (ISO local date, defaulted for old caches) carries the real date; for a cache
+  without it, dates are counted from today at the viewed place.
+- `NanoSpikeActivity` takes `--es q "…" --ei repeat N` to ask one question several times.
+
+**How it was verified.** `test`: 134/134 (7 new in `AskedDaysTest`, 3 in `ChatPromptTest`). On the
+Pixel 9 Pro (debug build): "will the weather be good on Dec 10" → Thursday, Dec 10 in 3 of 3
+answers before AICore's per-app quota stopped the run (error 9); "… Dec 20" → "no forecast for
+December 20th; it goes up to Sunday, December 13th" in 2 of 2. The spike's 10 standard questions
+were unchanged in kind. More repeats once the quota resets would firm up the 3/3.
+
+## Completed — Chat: Parts of the Day and the Best Day Out (2026-12-07, for versionCode 19)
+
+**Problem.** The same on-device check on the Pixel 9 Pro (Monday Dec 7, 11 AM) found three more
+wrong answers: "Is tonight a good night to grill outside?" → Friday's wind and Saturday's low (the
+AI saw only the next 12 hours' temperature and rain chance, nothing after 10 PM and no hourly wind);
+then, once given the numbers, "comfortable… low of 30°F"; "driving tomorrow afternoon" → this
+evening's 30 mph gusts (the hourly data stopped at 10 AM tomorrow); "Best day this week for a long
+run?" → today, under a Wind Advisory with 43 mph gusts, because four days tied at 0% rain.
+
+**What changed.**
+- `HourEntry` carries `windSpeed`, `windGust` and `snowfall` (defaulted for old caches).
+- `PrecipPeriods.chatHours()` is the 24-hour window plus the rest of tomorrow from tomorrow's
+  `dayHourly`; the PRECIP BY PART OF DAY line and `PrecipPeriods.answer()` use it, so "will it rain
+  tomorrow afternoon?" is answered at any hour.
+- New prompt line "TEMPERATURE AND WIND BY PART OF DAY" (`tempWindByPartOfDay()`): a word
+  (freezing/cold/chilly/mild/warm/hot, from feels-like), the temperature range, the lowest
+  feels-like, wind and gusts, for each part of the day through tomorrow evening, with a rule never
+  to take these from another day's line.
+- WEEK AT A GLANCE names the "best for outdoor plans" day — lowest precip, then lightest gusts — and
+  the rule tells the model to use it; "driest" breaks ties the same way.
+
+- When the question names a part of the day ("overnight", "tonight", "tomorrow afternoon";
+  `PrecipPeriods.askedParts()`), the prompt ends with that part's temperature, wind and precip
+  (`askedPartsNote()`): with the lines alone, "How cold will it get overnight?" got this evening's
+  30°F and 30 mph gusts.
+- Wording fixes found in the same runs: the best-day rule now applies only to "best day this
+  week" — "Thursday or Friday for a picnic?" had been answered "Tuesday"; and the named-day note
+  is headed with the day's name and "(3 days from today, not today)", since under a "THIS DAY"
+  heading Nano called Dec 10 "today".
+
+**How it was verified.** `test`: 141/141 (7 new in `ChatPromptTest`, 1 in `PrecipPeriodsTest`).
+Final on-device run (Pixel 9 Pro, debug build, 2026-12-07 afternoon): all 12 of the spike's
+questions that ran before the AICore quota were right — Dec 10 named "Thursday, Dec 10" (3/3),
+Thursday-or-Friday → Thursday with its reasons (3/3), "Is Saturday good for a hike?" → Saturday's
+line (2/2), best day → Tuesday, overnight → "34 to 37°F, feeling as low as 27°F" (2/2 in the
+previous build). Earlier detail from the first runs on the Pixel (debug build):
+best day → "Tomorrow, Tuesday… driest… lightest wind at 10 mph"; tonight → "freezing with a low of
+30°F, so it might be chilly for grilling… gusts up to 30 mph"; tomorrow afternoon → "gusts could
+reach up to 18 mph" (tomorrow's); Dec 20 → "no forecast for December 20th" (3/3); tonight's wind
+→ "up to 15 mph with gusts up to 30 mph" (1/1).
+
+## Completed — App Font and Settings Pages (2026-12-07, for versionCode 19)
+
+**Request.** Font options like the Onyx launcher's, and the Settings screen rearranged. The user
+chose the Onyx-style layout (main list of groups, each row opening its own page with a summary)
+over keeping one long page.
+
+**What changed.**
+- **Fonts:** Onyx's eight open Linux fonts (Ubuntu, Cantarell, DejaVu Sans, Fira Sans, Ubuntu
+  Mono, DejaVu Sans Mono, Fira Mono, JetBrains Mono — about 2.4 MB) copied into `res/font/` with
+  their licences in `assets/font_licenses/`. `AppFont` enum; `PreferencesStore.getAppFont()` /
+  `getFontOnBigTemperature()`; `WeatherlyTheme(font, fontOnBigTemperature)` applies the family to
+  every typography style. The hero's two shadowed lines built a bare `TextStyle`, which would have
+  dropped the font; they now start from `LocalTextStyle.current`. The font list shows each font's
+  name and a sample in that font. "Big temperature" (default on) can keep the phone's thin numerals
+  for the 96sp hero, since each bundled font has one weight. The widget keeps the system font
+  (Glance can't load app fonts); the Appearance page says so.
+- **Settings:** main list Look (Appearance, Units, Widget) / Alerts & AI (Notifications, AI
+  assistant) / About (rate, privacy, font licences, version); each row's summary shows its state —
+  the Notifications row turns amber when a notification is on without background location (the
+  backlog's "notification setup status" item), the AI row says which engine answers on this phone.
+  Haptic feedback moved to the Notifications page ("In the app"). New Font licenses page. The
+Notifications summary closes the backlog's "Notification setup status in Settings" item (the
+Notifications page already had per-permission status rows since versionCode 18).
+
+**How it was verified.** `test lint assembleDebug`: 146/146 tests (5 new in
+`SettingsSummaryTest`); lint shows nothing new. On the emulator (debug build): main list and
+summaries, Appearance with each font previewed in itself, choosing Ubuntu restyled the whole
+weather screen (wordmark, hero, cards, day names), Back went Appearance → list → weather, the
+Notifications page, Font licenses with the Ubuntu licence expanded. Not yet seen: dark theme with
+a bundled font, the "Big temperature" switch on screen, chat and the alert sheet in a bundled font.
+
+## Completed — Cleaner Top of the Weather Screen (2026-12-07, for versionCode 19)
+
+**Request.** The top row (pin, gear, wordmark, chat) looked cluttered. The user suggested a
+sidebar but asked for no extra taps; a sidebar adds one (open it, then choose) and its edge swipe
+clashes with Android's back gesture, so the user chose instead: the place name as the place picker,
+chat at the bottom.
+
+**What changed.** The top row is now the wordmark, centred, and a quiet Settings gear in the
+hero's secondary colour. `CurrentHeader` takes `onLocationClick`: the place name, with a ▾, opens
+the locations sheet in one tap, as the pin did. Chat is a 56dp floating button at the bottom right;
+it hides while scrolling down so it never sits on a number being read, and comes back on any scroll
+up or at the top. A spacer after the footer keeps the button off it.
+
+**Verified** on the emulator (debug build, Ubuntu font, light theme): the top row, tapping the
+place name opened saved places, the button hid on scrolling down and returned on scrolling up.
+Not yet seen: dark theme, TalkBack reading the place name as a button ("Change place").
+
+## Completed — Daylight Dial and Week of Sunrise/Sunset (2026-12-07, for versionCode 19)
+
+**Request.** Make the sunrise card round, so you can see what part of the day it is, move it up,
+and show the next 7 days' sunrise and sunset in its detail sheet.
+
+**What changed.** `SunTile` is now a full-width card with a 24-hour ring (midnight at the bottom,
+noon at the top, morning on the left): a gold daylight band from sunrise to sunset, an hour of
+glow around each, and a dot at the current time at the viewed place, moving once a minute. The
+centre counts down "4h 33m to sunset" (or to sunrise after dark — tomorrow's sunrise after sunset);
+the right lists sunrise, sunset and day length. It is the first card after the 7-day forecast.
+Visibility now pairs with a compact Moon Phase card. Its tile label is "Daylight". Tapping it opens a
+sheet with each forecast day's sunrise, sunset and day length, a 24-hour bar per day, and
+whether days are getting longer or shorter. `util/Daylight.kt` holds the countdown logic
+(`DaylightTest`, 4 tests).
+
+**Verified** on the emulator (light theme, late morning): the dial, the countdown, the new layout
+and the 7-day sheet. Not yet seen: dark theme, night-time countdown on screen, polar day/night
+(no sunrise — the ring is all night and the countdown is hidden).
+
+**Follow-up the same day — chat contradicted the dial.** Asked "are the days getting longer or
+shorter?", the chat said longer while the Daylight sheet said shorter: the prompt carried only
+today's sunrise and sunset, so Gemini Nano guessed. The trend sentence now lives in
+`util/Daylight.kt` (`daylightTrend()`: first vs. last forecast day, with a solstice case when the
+week's shortest or longest day falls in the middle), used word for word by both the sheet and a new
+DAYLIGHT line in the chat prompt; each day line also carries its sunrise, sunset and day length,
+and a rule says to use them rather than working the trend out. 6 tests (`DaylightTest`,
+`ChatPromptTest`). On the Pixel 9 Pro, Nano answered "shorter" 3 out of 3 times.

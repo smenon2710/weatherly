@@ -3,6 +3,7 @@ package com.example.weatherly.ui
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.weatherly.data.model.AppFont
 import com.example.weatherly.data.model.SavedPlace
 import com.example.weatherly.data.model.ThemePreference
 import com.example.weatherly.data.model.TrackedAlert
@@ -64,6 +65,13 @@ class WeatherViewModel(app: Application) : AndroidViewModel(app) {
 
     private val _themePreference = MutableStateFlow(prefs.getThemePreference())
     val themePreference: StateFlow<ThemePreference> = _themePreference.asStateFlow()
+
+    // Read at the MainActivity root, like the theme, so a change in Settings restyles every screen.
+    private val _appFont = MutableStateFlow(prefs.getAppFont())
+    val appFont: StateFlow<AppFont> = _appFont.asStateFlow()
+
+    private val _fontOnBigTemperature = MutableStateFlow(prefs.getFontOnBigTemperature())
+    val fontOnBigTemperature: StateFlow<Boolean> = _fontOnBigTemperature.asStateFlow()
 
     private val _places = MutableStateFlow(prefs.getPlaces())
     val places: StateFlow<List<SavedPlace>> = _places.asStateFlow()
@@ -233,6 +241,16 @@ class WeatherViewModel(app: Application) : AndroidViewModel(app) {
     fun setThemePreference(preference: ThemePreference) {
         _themePreference.value = preference
         prefs.setThemePreference(preference)
+    }
+
+    fun setAppFont(font: AppFont) {
+        _appFont.value = font
+        prefs.setAppFont(font)
+    }
+
+    fun setFontOnBigTemperature(on: Boolean) {
+        _fontOnBigTemperature.value = on
+        prefs.setFontOnBigTemperature(on)
     }
 
     /** Below two characters there's nothing worth searching for: clears the results instead,

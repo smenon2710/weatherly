@@ -39,6 +39,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.AcUnit
 import androidx.compose.material.icons.filled.AccountBalance
 import androidx.compose.material.icons.filled.Air
@@ -64,12 +65,16 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import kotlinx.coroutines.delay
+import androidx.compose.runtime.produceState
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.CornerRadius
@@ -98,6 +103,11 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.weatherly.util.placeHourOfDay
+import com.example.weatherly.util.daylight
+import com.example.weatherly.util.durationText
+import com.example.weatherly.util.clockHour
+import com.example.weatherly.util.dayLengthMinutes
+import com.example.weatherly.util.daylightTrend
 import com.example.weatherly.util.nwsAreaList
 import com.example.weatherly.util.nwsSections
 import com.example.weatherly.util.precipWord
@@ -113,6 +123,7 @@ import com.example.weatherly.data.model.TrackedAlert
 import com.example.weatherly.data.model.WeatherAlert
 import com.example.weatherly.data.model.WeatherData
 import com.example.weatherly.data.model.WeatherTip
+import com.example.weatherly.ui.theme.LocalBigTemperatureFont
 import com.example.weatherly.ui.theme.LocalIsDarkTheme
 import com.example.weatherly.util.windAdvisory
 import com.example.weatherly.util.windToKmh
@@ -357,6 +368,7 @@ fun CurrentHeader(
     textColor: Color,
     subColor: Color,
     modifier: Modifier = Modifier,
+    onLocationClick: (() -> Unit)? = null,
     onForecastClick: () -> Unit = {}
 ) {
     // WeatherBackground is an *animated* scene (moving rain/cloud/snow particles), not a flat
@@ -379,15 +391,42 @@ fun CurrentHeader(
         // (e.g. "Franklin Park, New Jersey") left-justifies its second line inside the
         // auto-sized text box, which reads as the whole block being left-aligned even though the
         // box itself is centered in the column.
-        Text(
-            data.locationName.uppercase(),
-            color = subColor,
-            fontSize = 12.sp,
-            fontWeight = heroWeight(FontWeight.Medium),
-            letterSpacing = 2.sp,
-            textAlign = TextAlign.Center,
-            modifier = Modifier.fillMaxWidth()
-        )
+        // The place name is also the place picker (versionCode 19, replacing the pin icon in the
+        // top bar): one tap opens saved places, as before, on a bigger target. The ▾ says it's
+        // tappable; the name may wrap, so the arrow sits after it rather than taking a fixed slot.
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.Center,
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(12.dp))
+                .then(
+                    if (onLocationClick != null) Modifier.clickable(
+                        onClickLabel = "Change place",
+                        role = Role.Button,
+                        onClick = onLocationClick
+                    ) else Modifier
+                )
+                .padding(vertical = 6.dp)
+        ) {
+            Text(
+                data.locationName.uppercase(),
+                color = subColor,
+                fontSize = 12.sp,
+                fontWeight = heroWeight(FontWeight.Medium),
+                letterSpacing = 2.sp,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.weight(1f, fill = false)
+            )
+            if (onLocationClick != null) {
+                Icon(
+                    Icons.Filled.KeyboardArrowDown,
+                    contentDescription = null,
+                    tint = subColor,
+                    modifier = Modifier.size(18.dp)
+                )
+            }
+        }
         // Local time for the viewed place, not the device's own clock — most useful for a
         // searched/distant city, but shown for every place with timezone data for consistency.
         rememberLocalTimeText(data.timezone)?.let {
@@ -412,14 +451,17 @@ fun CurrentHeader(
         // ring, once as a plain sentence in the insight list below — and the ring itself was
         // user-reported as unreadable visual noise rather than useful. Removed; the text insight
         // alone now carries this signal.
-        Text("${data.currentTempC}°", color = textColor, fontSize = 96.sp, fontWeight = heroWeight(FontWeight.Thin))
+        Text(
+            "${data.currentTempC}°", color = textColor, fontSize = 96.sp, fontWeight = heroWeight(FontWeight.Thin),
+            fontFamily = LocalBigTemperatureFont.current
+        )
         // H/L and feels-like as compact secondary info
         Text(
             "H:${data.highTodayC}°  ·  L:${data.lowTodayC}°",
             color = subColor,
             fontSize = 15.sp,
             fontWeight = heroWeight(FontWeight.Normal),
-            style = TextStyle(shadow = heroTextShadow)
+            style = LocalTextStyle.current.copy(shadow = heroTextShadow)
         )
         data.realFeelC?.let {
             Text(
@@ -427,7 +469,7 @@ fun CurrentHeader(
                 color = subColor,
                 fontSize = 13.sp,
                 fontWeight = heroWeight(FontWeight.Normal),
-                style = TextStyle(shadow = heroTextShadow)
+                style = LocalTextStyle.current.copy(shadow = heroTextShadow)
             )
         }
         (data.headline ?: data.comparedToYesterday)?.let {
@@ -1101,131 +1143,151 @@ fun SparklineTile(data: MetricTileData, onClick: () -> Unit, modifier: Modifier 
 }
 
 /**
- * Sun tile — redesigned for clarity.
- * Shows a progress arc (passed time filled) with golden-hour glow zones near the horizon.
- * Day: arc from sunrise → now (filled) → sunset.
- * Night: arc from sunset → now (filled) → tomorrow's sunrise.
- * The `sub` field encodes "Sunset HH:MM|TomorrowRise HH:MM".
+ * Daylight dial (versionCode 19, replaced the half-arc sun tile): a 24-hour ring — midnight at the
+ * bottom, noon at the top, morning on the left — with the daylight hours as a gold band, a soft
+ * glow at sunrise and sunset, and a dot at the current time at the viewed place. The centre counts
+ * down to the next sunset or sunrise; the right side lists today's sunrise, sunset and day length.
+ * `data.value` is today's sunrise; `data.sub` encodes "Sunset HH:MM|TomorrowRise HH:MM".
+ * Tapping opens the week's sunrise/sunset list ([DaylightDetailContent]).
  */
 @Composable
-fun SunTile(
-    data: MetricTileData, isDay: Boolean, timezone: String?, onClick: () -> Unit, modifier: Modifier = Modifier
-) {
+fun SunTile(data: MetricTileData, timezone: String?, onClick: () -> Unit, modifier: Modifier = Modifier) {
     val parts = data.sub?.split("|")?.associate {
         val kv = it.trim().split(" ", limit = 2)
         kv.getOrElse(0) { "" } to kv.getOrElse(1) { "" }
     } ?: emptyMap()
     val sunsetTime = parts["Sunset"]
-    val tomorrowRise = parts["TomorrowRise"]
+    val riseH = parseTimeHour(data.value)
+    val setH = parseTimeHour(sunsetTime)
+    val tomorrowRiseH = parseTimeHour(parts["TomorrowRise"])
 
-    val accent = data.accent
+    // The canvas reads the clock only when drawn, so tick once a minute to keep the dot moving.
+    val nowH by produceState(placeHourOfDay(timezone), timezone) {
+        while (true) {
+            delay(60_000)
+            value = placeHourOfDay(timezone)
+        }
+    }
+    val state = if (riseH != null && setH != null && setH > riseH) daylight(nowH, riseH, setH, tomorrowRiseH) else null
+
+    val sunCol = Color(0xFFE8A840)
+    val glowCol = Color(0xFFE8936A)
     val moonCol = Color(0xFF93A1B8)
-    val trackCol = TextSecondary.copy(alpha = 0.14f)
-    val goldenCol = Color(0xFFE8A840).copy(alpha = 0.35f)
+    val nightCol = TextSecondary.copy(alpha = 0.16f)
+    val tickCol = TextSecondary.copy(alpha = 0.45f)
     val textPrimary = TextPrimary
     val textSec = TextSecondary
 
-    GlassCard(modifier = modifier, onClick = onClick, corner = 22.dp) {
-        Column(modifier = Modifier.fillMaxWidth().fillMaxHeight(), horizontalAlignment = Alignment.CenterHorizontally) {
-            SectionLabel(data.icon, data.label, data.accent)
-            Spacer(Modifier.height(6.dp))
-
-            Box(modifier = Modifier.fillMaxWidth().weight(1f).heightIn(min = 64.dp), contentAlignment = Alignment.BottomCenter) {
+    GlassCard(modifier = modifier, onClick = onClick) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(modifier = Modifier.size(124.dp), contentAlignment = Alignment.Center) {
                 Canvas(modifier = Modifier.fillMaxSize()) {
-                    val sw = 3.dp.toPx()
-                    val r = (size.width / 2f - sw).coerceAtMost(size.height - sw)
-                    val cx = size.width / 2f
-                    val cy = size.height
-                    val arcTL = Offset(cx - r, cy - r)
-                    val arcSz = Size(r * 2f, r * 2f)
-
-                    // The viewed place's time, since sunrise/sunset are in its time (R6).
-                    val nowH = placeHourOfDay(timezone)
-
-                    val frac: Float
-                    val dotCol: Color
-                    val spanH: Float
-
-                    if (isDay) {
-                        val riseH = parseTimeHour(data.value) ?: 6f
-                        val setH  = parseTimeHour(sunsetTime) ?: 18f
-                        spanH = (setH - riseH).coerceAtLeast(0.1f)
-                        frac  = ((nowH - riseH) / spanH).coerceIn(0f, 1f)
-                        dotCol = accent
-                    } else {
-                        val setH  = parseTimeHour(sunsetTime) ?: 20f
-                        var riseH = parseTimeHour(tomorrowRise) ?: 6f
-                        if (riseH <= setH) riseH += 24f
-                        spanH = (riseH - setH).coerceAtLeast(0.1f)
-                        val nowNorm = if (nowH < setH) nowH + 24f else nowH
-                        frac  = ((nowNorm - setH) / spanH).coerceIn(0f, 1f)
-                        dotCol = moonCol
+                    val sw = 10.dp.toPx()
+                    val r = size.minDimension / 2f - sw / 2f - 5.dp.toPx()
+                    val tl = Offset(center.x - r, center.y - r)
+                    val sz = Size(r * 2f, r * 2f)
+                    fun angle(h: Float) = 90f + h * 15f
+                    fun point(h: Float, radius: Float): Offset {
+                        val a = angle(h) * (PI / 180.0)
+                        return Offset((center.x + radius * cos(a)).toFloat(), (center.y + radius * sin(a)).toFloat())
                     }
-
-                    // Golden-hour glow at both horizon ends (first/last 30 min ≈ 0.5/spanH fraction)
-                    val goldenFrac = (0.5f / spanH).coerceAtMost(0.12f)
-                    drawArc(color = goldenCol, startAngle = 180f, sweepAngle = goldenFrac * 180f,
-                        useCenter = false, topLeft = arcTL, size = arcSz,
-                        style = Stroke(width = sw * 1.5f, cap = StrokeCap.Round))
-                    drawArc(color = goldenCol, startAngle = 360f - goldenFrac * 180f, sweepAngle = goldenFrac * 180f,
-                        useCenter = false, topLeft = arcTL, size = arcSz,
-                        style = Stroke(width = sw * 1.5f, cap = StrokeCap.Round))
-
-                    // Track (dim full arc behind progress)
-                    drawArc(color = trackCol, startAngle = 180f, sweepAngle = 180f,
-                        useCenter = false, topLeft = arcTL, size = arcSz,
-                        style = Stroke(width = sw, cap = StrokeCap.Round))
-
-                    // Progress arc — elapsed portion of the day or night
-                    if (frac > 0.005f) {
-                        drawArc(
-                            color = dotCol.copy(alpha = 0.55f),
-                            startAngle = 180f, sweepAngle = frac * 180f,
-                            useCenter = false, topLeft = arcTL, size = arcSz,
-                            style = Stroke(width = sw, cap = StrokeCap.Round)
-                        )
+                    // Night: the whole ring.
+                    drawArc(nightCol, 0f, 360f, false, tl, sz, style = Stroke(sw))
+                    if (riseH != null && setH != null && setH > riseH) {
+                        // Daylight band, then a glow of about an hour centred on sunrise and sunset.
+                        drawArc(sunCol.copy(alpha = 0.85f), angle(riseH), (setH - riseH) * 15f, false, tl, sz,
+                            style = Stroke(sw, cap = StrokeCap.Butt))
+                        listOf(riseH, setH).forEach { h ->
+                            drawArc(glowCol.copy(alpha = 0.75f), angle(h - 0.5f), 15f, false, tl, sz,
+                                style = Stroke(sw, cap = StrokeCap.Butt))
+                        }
                     }
-
-                    // Dot at current position
-                    val angleDeg = 180.0 - frac * 180.0
-                    val angleRad = angleDeg * (PI / 180.0)
-                    val dotX = (cx + r * cos(angleRad)).toFloat()
-                    val dotY = (cy - r * sin(angleRad)).toFloat()
-                    drawCircle(color = dotCol.copy(alpha = 0.28f), radius = 10.dp.toPx(), center = Offset(dotX, dotY))
-                    drawCircle(color = dotCol, radius = 5.dp.toPx(), center = Offset(dotX, dotY))
+                    // Ticks at midnight, 6 AM, noon and 6 PM, just inside the ring.
+                    listOf(0f, 6f, 12f, 18f).forEach { h ->
+                        drawLine(tickCol, point(h, r - sw / 2f - 2.dp.toPx()), point(h, r - sw / 2f - 7.dp.toPx()),
+                            strokeWidth = 1.5.dp.toPx(), cap = StrokeCap.Round)
+                    }
+                    // Now.
+                    val dot = point(nowH, r)
+                    val dotCol = if (state?.isDay != false) sunCol else moonCol
+                    drawCircle(Color.White, radius = 8.dp.toPx(), center = dot)
+                    drawCircle(dotCol, radius = 6.dp.toPx(), center = dot)
+                }
+                if (state != null) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text(durationText(state.minutesToNext), color = textPrimary, fontSize = 17.sp,
+                            fontWeight = FontWeight.SemiBold, maxLines = 1)
+                        Text(if (state.isDay) "to sunset" else "to sunrise", color = textSec, fontSize = 11.sp, maxLines = 1)
+                    }
                 }
             }
 
-            Spacer(Modifier.height(6.dp))
+            Spacer(Modifier.width(18.dp))
 
-            if (isDay) {
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.Bottom) {
-                    Column {
-                        Text("↑ sunrise", color = textSec, fontSize = 10.sp, maxLines = 1)
-                        Text(data.value, color = textPrimary, fontSize = 14.sp, fontWeight = FontWeight.Bold,
-                            maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    }
-                    Column(horizontalAlignment = Alignment.End) {
-                        Text("↓ sunset", color = textSec, fontSize = 10.sp, maxLines = 1)
-                        Text(sunsetTime ?: "--", color = textSec, fontSize = 14.sp,
-                            maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                SectionLabel(data.icon, data.label, data.accent)
+                SunFact("Sunrise", data.value, textSec, textPrimary)
+                SunFact("Sunset", sunsetTime ?: "--", textSec, textPrimary)
+                state?.let { SunFact("Day length", durationText(it.dayLengthMinutes), textSec, textPrimary) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SunFact(label: String, value: String, labelColor: Color, valueColor: Color) {
+    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically) {
+        Text(label, color = labelColor, fontSize = 13.sp, maxLines = 1)
+        Text(value, color = valueColor, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+    }
+}
+
+/** The Daylight sheet: each forecast day's sunrise, sunset and day length, with a 24-hour bar
+ * showing the daylight window, and a line saying whether days are getting longer or shorter. */
+@Composable
+private fun DaylightDetailContent(sheet: DetailSheet.Metric) {
+    val days = sheet.sunDays.orEmpty()
+    val textSec = TextSecondary
+    val textPrimary = TextPrimary
+    val sunCol = Color(0xFFE8A840)
+    val trackCol = TextSecondary.copy(alpha = 0.14f)
+    fun length(d: DayEntry): Int? = dayLengthMinutes(d)
+
+    SectionLabel(sheet.icon, sheet.title, sheet.accent)
+    Spacer(Modifier.height(14.dp))
+    // Same sentence the chat is given (util/Daylight.kt), so the two never disagree.
+    val trend = daylightTrend(days)
+    Text(listOfNotNull(sheet.description.substringBefore(" Tomorrow"), trend).joinToString(" "),
+        color = textSec, fontSize = 14.sp, lineHeight = 21.sp)
+    Spacer(Modifier.height(18.dp))
+
+    days.forEachIndexed { i, d ->
+        val rise = parseTimeHour(d.sunrise)
+        val set = parseTimeHour(d.sunset)
+        Column(modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                Text(d.dayLabel, color = textPrimary, fontSize = 15.sp,
+                    fontWeight = if (i == 0) FontWeight.SemiBold else FontWeight.Normal)
+                Text(length(d)?.let(::durationText) ?: "--", color = textPrimary, fontSize = 15.sp,
+                    fontWeight = FontWeight.SemiBold)
+            }
+            Spacer(Modifier.height(6.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("↑ ${d.sunrise ?: "--"}", color = textSec, fontSize = 13.sp, maxLines = 1,
+                    modifier = Modifier.width(84.dp))
+                Canvas(modifier = Modifier.weight(1f).height(8.dp)) {
+                    val h = size.height
+                    drawRoundRect(trackCol, cornerRadius = CornerRadius(h / 2f))
+                    if (rise != null && set != null && set > rise) {
+                        val x0 = size.width * rise / 24f
+                        val x1 = size.width * set / 24f
+                        drawRoundRect(sunCol, topLeft = Offset(x0, 0f), size = Size(x1 - x0, h),
+                            cornerRadius = CornerRadius(h / 2f))
                     }
                 }
-            } else {
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.Bottom) {
-                    Column {
-                        Text("↓ tonight", color = textSec, fontSize = 10.sp, maxLines = 1)
-                        Text(sunsetTime ?: "--", color = textPrimary, fontSize = 14.sp, fontWeight = FontWeight.Bold,
-                            maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    }
-                    Column(horizontalAlignment = Alignment.End) {
-                        Text("↑ tomorrow", color = textSec, fontSize = 10.sp, maxLines = 1)
-                        Text(tomorrowRise ?: "--", color = textSec, fontSize = 14.sp,
-                            maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    }
-                }
+                Text("↓ ${d.sunset ?: "--"}", color = textSec, fontSize = 13.sp, maxLines = 1,
+                    textAlign = TextAlign.End, modifier = Modifier.width(84.dp))
             }
         }
     }
@@ -1238,7 +1300,7 @@ fun SunTile(
  * `data.gaugeFraction` carries the phase fraction (0=new, 0.5=full) set by buildMetricTiles.
  */
 @Composable
-fun MoonTile(data: MetricTileData, onClick: () -> Unit, modifier: Modifier = Modifier) {
+fun MoonTile(data: MetricTileData, onClick: () -> Unit, modifier: Modifier = Modifier, compact: Boolean = false) {
     val phase = (data.gaugeFraction ?: 0f).toDouble()
     val litCol  = Color(0xFFE0D8BC)
     val darkCol = Color(0xFF1A2230)
@@ -1246,6 +1308,29 @@ fun MoonTile(data: MetricTileData, onClick: () -> Unit, modifier: Modifier = Mod
     val textPrimary = TextPrimary
     val textSec = TextSecondary
 
+    if (compact) {
+        // Half-width version, beside Visibility: the moon above its name, illumination and next event.
+        GlassCard(modifier = modifier, onClick = onClick, corner = 22.dp) {
+            Column(modifier = Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+                SectionLabel(data.icon, data.label, data.accent)
+                Spacer(Modifier.height(10.dp))
+                Canvas(modifier = Modifier.size(64.dp)) {
+                    val r = size.minDimension / 2f - 2.dp.toPx()
+                    drawMoonPhase(center, r, phase.toFloat(), litCol, darkCol)
+                    drawCircle(color = accent.copy(alpha = 0.18f), radius = r, style = Stroke(width = 1.dp.toPx()))
+                }
+                Spacer(Modifier.height(10.dp))
+                Text(data.value, color = textPrimary, fontSize = 15.sp, fontWeight = FontWeight.SemiBold,
+                    textAlign = TextAlign.Center)
+                Text(data.sub ?: "", color = textSec, fontSize = 12.sp, textAlign = TextAlign.Center)
+                val nextEvt = data.description.split(". ").getOrNull(1)?.trimEnd('.')
+                if (!nextEvt.isNullOrBlank()) {
+                    Text(nextEvt, color = accent, fontSize = 11.sp, textAlign = TextAlign.Center)
+                }
+            }
+        }
+        return
+    }
     GlassCard(modifier = modifier, onClick = onClick) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             // Moon phase illustration
@@ -1334,20 +1419,7 @@ private fun DrawScope.drawMoonPhase(center: Offset, r: Float, phase: Float, litC
     drawPath(shadowPath, darkCol)
 }
 
-private fun parseTimeHour(time: String?): Float? {
-    if (time == null || time == "--") return null
-    val clean = time.trim().uppercase()
-    val isPM = clean.endsWith("PM")
-    val isAM = clean.endsWith("AM")
-    val numeric = clean.removeSuffix("PM").removeSuffix("AM").trim()
-    val parts = numeric.split(":")
-    val h = parts.getOrNull(0)?.trim()?.toFloatOrNull() ?: return null
-    val m = parts.getOrNull(1)?.trim()?.toFloatOrNull() ?: 0f
-    var hour = h + m / 60f
-    if (isPM && h < 12f) hour += 12f
-    if (isAM && h == 12f) hour -= 12f  // 12 AM = midnight
-    return hour
-}
+private fun parseTimeHour(time: String?): Float? = clockHour(time)
 
 sealed interface DetailSheet {
     data class Metric(
@@ -1370,6 +1442,8 @@ sealed interface DetailSheet {
         val hourlySnowfall: List<Double>? = null,
         // Today's full high/low tide predictions — only ever non-null for the "Tides" tile.
         val tideEvents: List<TideEvent>? = null,
+        // The week's days, for the "Daylight" sheet's sunrise/sunset list.
+        val sunDays: List<DayEntry>? = null,
     ) : DetailSheet
 
     data class Alert(val alert: WeatherAlert) : DetailSheet
@@ -1435,6 +1509,17 @@ fun MetricsGrid(
 
     Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
 
+        // ── Daylight dial: where now sits in the day (versionCode 19, moved up from the
+        // Sky section and made full width — the user found it the most useful at-a-glance card).
+        m["Daylight"]?.let { t ->
+            SunTile(t, data.timezone, onClick = {
+                onMetricClick(DetailSheet.Metric(
+                    t.icon, t.accent, t.label, t.value, t.description, null,
+                    sunDays = data.daily,
+                ))
+            }, modifier = Modifier.fillMaxWidth())
+        }
+
         // ── Primary compact strip: UV | Humidity | Wind ───────────────────────
         GlassCard(Modifier.fillMaxWidth()) {
             Row(modifier = Modifier.fillMaxWidth()) {
@@ -1481,13 +1566,12 @@ fun MetricsGrid(
             m["Pressure"]?.let { t -> ArcGaugeTile(t, { click(t) }, Modifier.weight(1f).fillMaxHeight()) }
         }
 
-        // ── Sky: Sunrise + Visibility + Moon Phase ────────────────────────────
+        // ── Sky: Visibility + Moon Phase (compact, side by side since the sun moved up) ──
         SectionLabel(Icons.Filled.WbTwilight, "Sky", Orange)
         Row(modifier = Modifier.height(IntrinsicSize.Max), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            m["Sunrise"]?.let { t -> SunTile(t, data.isDay, data.timezone, { click(t) }, Modifier.weight(1f).fillMaxHeight()) }
             m["Visibility"]?.let { t -> ArcGaugeTile(t, { click(t) }, Modifier.weight(1f).fillMaxHeight()) }
+            m["Moon Phase"]?.let { t -> MoonTile(t, { click(t) }, Modifier.weight(1f).fillMaxHeight(), compact = true) }
         }
-        m["Moon Phase"]?.let { t -> MoonTile(t, { click(t) }, Modifier.fillMaxWidth()) }
         // Only present for coastal/tidally-influenced locations (TideStations.nearest()'s gate)
         // — absent entirely for every inland location, not shown empty/disabled.
         m["Tides"]?.let { t ->
@@ -1567,7 +1651,7 @@ private fun buildMetricTiles(d: WeatherData): List<MetricTileData> = buildList {
         d.sunset?.let { "Sunset $it" },
         tomorrowSunrise?.let { "TomorrowRise $it" }
     ).joinToString("|")
-    add(MetricTileData(Icons.Filled.WbTwilight, "Sunrise", d.sunrise ?: "--", sunSub.ifBlank { null }, Orange,
+    add(MetricTileData(Icons.Filled.WbTwilight, "Daylight", d.sunrise ?: "--", sunSub.ifBlank { null }, Orange,
         "The sun rises at ${d.sunrise ?: "--"} and sets at ${d.sunset ?: "--"} today. Tomorrow's sunrise: ${tomorrowSunrise ?: "--"}."))
 
     val cal = java.util.Calendar.getInstance()
@@ -2326,6 +2410,7 @@ fun DetailSheetContent(sheet: DetailSheet, onAlertSelected: (WeatherAlert) -> Un
                 "Precipitation" -> PrecipDetailContent(sheet)
                 "Moon Phase"    -> MoonDetailContent(sheet)
                 "Tides"         -> TideDetailContent(sheet)
+                "Daylight"      -> DaylightDetailContent(sheet)
                 else            -> DefaultMetricContent(sheet)
             }
             is DetailSheet.Alert -> AlertDetailContent(sheet.alert)

@@ -6,8 +6,11 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontFamily
+import com.example.weatherly.data.model.AppFont
 
 /**
  * Resolved light/dark state of the currently applied theme. Composables that
@@ -43,12 +46,18 @@ private val DarkColors = darkColorScheme(
 @Composable
 fun WeatherlyTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),
+    font: AppFont = AppFont.DEFAULT,
+    fontOnBigTemperature: Boolean = true,
     content: @Composable () -> Unit
 ) {
-    CompositionLocalProvider(LocalIsDarkTheme provides darkTheme) {
+    val family = remember(font) { font.fontFamily() }
+    CompositionLocalProvider(
+        LocalIsDarkTheme provides darkTheme,
+        LocalBigTemperatureFont provides if (fontOnBigTemperature || family == null) null else FontFamily.Default
+    ) {
         MaterialTheme(
             colorScheme = if (darkTheme) DarkColors else LightColors,
-            typography = AppTypography,
+            typography = remember(family) { AppTypography.withFont(family) },
             content = content
         )
     }

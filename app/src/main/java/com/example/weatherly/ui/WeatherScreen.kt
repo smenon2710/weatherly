@@ -6,6 +6,11 @@ import android.os.Build
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.animation.AnimatedVisibilityScope
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
@@ -28,6 +33,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBarsPadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
@@ -62,6 +68,7 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -571,6 +578,19 @@ private fun SharedTransitionScope.WeatherContentBody(
             timezone = data.timezone,
             modifier = Modifier.fillMaxSize()
         )
+        val scrollState = rememberScrollState()
+        // The chat button hides while the user scrolls down (so it never sits on a number they're
+        // reading) and comes back on any scroll up, or at the top of the screen.
+        var showChatButton by remember { mutableStateOf(true) }
+        LaunchedEffect(scrollState) {
+            var last = scrollState.value
+            snapshotFlow { scrollState.value }.collect { now ->
+                if (now <= 0) showChatButton = true
+                else if (now > last + 4) showChatButton = false
+                else if (now < last - 4) showChatButton = true
+                last = now
+            }
+        }
         val pullState = rememberPullToRefreshState()
         PullToRefreshBox(
             isRefreshing = isRefreshing,
@@ -588,7 +608,7 @@ private fun SharedTransitionScope.WeatherContentBody(
             Column(
                 modifier = Modifier
                     .fillMaxSize()
-                    .verticalScroll(rememberScrollState())
+                    .verticalScroll(scrollState)
                     .systemBarsPadding(),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
@@ -603,17 +623,13 @@ private fun SharedTransitionScope.WeatherContentBody(
                         horizontalAlignment = Alignment.CenterHorizontally,
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        // App bar row: standard toolbar idiom — leading/trailing icon groups size to
-                        // their own content, and only the wordmark gets weight(1f), so it always gets
-                        // whatever width is left over rather than being capped to a fixed fraction of
-                        // the screen (an earlier equal-weight-on-all-three-slots version capped the
-                        // wordmark to exactly 1/3 of the screen width, which was narrow enough to wrap
-                        // "skyspeak" onto a second line on some phones).
-                        // Icons are grouped by function, not by which side has room: Locations + Settings
-                        // are both "configuration" actions (plain icon, low visual weight); Chat is the
-                        // app's single "feature" action (tinted/filled chip, higher weight). Putting
-                        // Settings there would give a once-in-a-while action the same visual prominence
-                        // as the app's primary CTA.
+                        // App bar row (versionCode 19): just the wordmark and a quiet Settings gear.
+                        // The places button moved onto the place name itself (CurrentHeader's
+                        // onLocationClick — same one tap, bigger target) and chat became a floating
+                        // button at the bottom right, so the top of the screen isn't four controls
+                        // competing with the hero. A 48dp spacer on the left balances the gear so
+                        // the wordmark stays centred; only the wordmark takes weight(1f), so it never
+                        // wraps "skyspeak" onto two lines.
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -621,14 +637,7 @@ private fun SharedTransitionScope.WeatherContentBody(
                                 .padding(top = 4.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                IconButton(onClick = onOpenLocations) {
-                                    Icon(Icons.Filled.Place, contentDescription = "Locations", tint = Cyan)
-                                }
-                                IconButton(onClick = onOpenSettings) {
-                                    Icon(Icons.Filled.Settings, contentDescription = "Settings", tint = Cyan)
-                                }
-                            }
+                            Spacer(Modifier.size(48.dp))
                             Box(
                                 modifier = Modifier.weight(1f),
                                 contentAlignment = Alignment.Center
@@ -649,26 +658,14 @@ private fun SharedTransitionScope.WeatherContentBody(
                                     maxLines = 1
                                 )
                             }
-                            Box(
-                                modifier = Modifier
-                                    .size(40.dp)
-                                    .shadow(3.dp, CircleShape, clip = false)
-                                    .clip(CircleShape)
-                                    .background(Cyan)
-                                    .clickable { onOpenChat() },
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Icon(
-                                    Icons.Filled.AutoAwesome,
-                                    contentDescription = "Ask the weather assistant",
-                                    tint = Color.White,
-                                    modifier = Modifier.size(20.dp)
-                                )
+                            IconButton(onClick = onOpenSettings) {
+                                Icon(Icons.Filled.Settings, contentDescription = "Settings", tint = heroSecondary)
                             }
                         }
                         Spacer(Modifier.height(8.dp))
                         CurrentHeader(
                             data, textColor = heroPrimary, subColor = heroSecondary,
+                            onLocationClick = onOpenLocations,
                             onForecastClick = {
                                 onSheetChange(DetailSheet.Forecast(
                                     headline = data.headline ?: data.comparedToYesterday ?: "No notable changes expected.",
@@ -745,8 +742,38 @@ private fun SharedTransitionScope.WeatherContentBody(
                         )
                     }
                     AttributionFooter(textColor = TextSecondary)
+                    // Room for the chat button, so it never covers the footer at the bottom.
+                    Spacer(Modifier.height(72.dp))
                 }
             }
+        }
+        // Chat: the app's main feature, floating at the bottom right where the thumb rests
+        // (versionCode 19 — it used to be a small chip in the crowded top row).
+        AnimatedVisibility(
+            visible = showChatButton,
+            enter = fadeIn() + scaleIn(initialScale = 0.6f),
+            exit = fadeOut() + scaleOut(targetScale = 0.6f),
+            modifier = Modifier
+                .align(Alignment.BottomEnd)
+                .navigationBarsPadding()
+                .padding(end = 20.dp, bottom = 20.dp)
+        ) {
+        Box(
+            modifier = Modifier
+                .size(56.dp)
+                .shadow(6.dp, CircleShape, clip = false)
+                .clip(CircleShape)
+                .background(Cyan)
+                .clickable(onClickLabel = "Open chat") { onOpenChat() },
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                Icons.Filled.AutoAwesome,
+                contentDescription = "Ask the weather assistant",
+                tint = Color.White,
+                modifier = Modifier.size(24.dp)
+            )
+        }
         }
     }
 

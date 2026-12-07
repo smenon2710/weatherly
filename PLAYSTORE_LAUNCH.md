@@ -959,6 +959,96 @@ layouts (`dfb2f52`); C1(c) (`91c145f`). Details in `IMPROVEMENTS.md`.
 • Fixes for time-of-day visuals in other time zones, the widget's location, and accessibility
 ```
 
+## versionCode 19 (1.0.18) — chat fixes found in versionCode 18's Internal Testing (planned 2026-12-07)
+
+**Decision (2026-12-07):** versionCode 18 is **not** promoted to Closed Testing. Internal testing
+turned up on-device AI answers built from the wrong day's forecast; the fixes ship as versionCode
+19, which replaces 18 on Internal Testing and is the build that goes on to Closed and Production. 18 stays on Internal only until 19
+replaces it there (a forgotten Internal release once kept a policy warning alive).
+
+**What's in 19 on top of 18:** a cleaner weather-screen top (tap the place name to switch
+places; chat is a floating button at the bottom right), a round daylight dial near the top of the
+details with a 7-day sunrise/sunset sheet, an app font setting (the Onyx launcher's eight open Linux fonts,
+plus Default) and a Settings screen rebuilt as a short list of pages with one-line summaries;
+chat answers about a named date ("Dec 10", "Thursday") come from
+that day; a date past the forecast is answered "no forecast yet"; "tonight" / "tomorrow
+afternoon" have their own temperature, feel word and wind; the best outdoor day breaks a rain tie
+on wind. Details in `IMPROVEMENTS.md` ("Chat Answers for a Named Date…" and "Chat: Parts of
+the Day…").
+
+### Stage 0 — finish the fixes (before any build)
+- [ ] Every issue seen in versionCode 18 testing listed in `IMPROVEMENT_BACKLOG.md` section 1, and
+  fixed or explicitly deferred.
+- [ ] Chat check on the Pixel (debug build, `NanoSpikeActivity`, 15 questions, phone unlocked; AICore
+  allows roughly 10–30 requests before a pause, so run in two halves if needed). **Pass:** every
+  answer uses the right day and part of the day, quotes numbers that are in WEATHER DATA, names the
+  right advisory, and declines the off-topic question. Save the report next to the release record.
+- [ ] `test` and `lint` pass; `IMPROVEMENTS.md` and `CLAUDE.md` updated; committed and pushed.
+
+### Stage 1 — build 19 and put it on Internal Testing
+- [ ] Bump `versionCode = 19`, `versionName = "1.0.18"`; `clean test lint bundleRelease assembleRelease`.
+- [ ] Verify as for 18: `jarsigner -verify`, `aapt2` version and targetSdk 37, no `sk-or-` key, no
+  debug classes, ML Kit GenAI present. Upgrade-install the release APK on the emulator over an
+  older copy; saved places and settings survive.
+- [ ] Upload to Internal Testing with the release notes below; record Console warnings.
+- [ ] **Get it onto the Pixel from the Play Store.** (On 2026-12-07 the phone still had versionCode
+  17 — 18 never reached it.) Make sure the phone's Google account is on the Internal Testing
+  list, open the opt-in link, then update from the Play Store. Never sideload over the Play copy.
+
+### Stage 2 — Internal → Closed (gate: all of these on the Play Store install)
+- [ ] Settings → About shows 1.0.18; the main list's summaries match what each page shows; Back
+  goes page → list → weather; the privacy link and Font licenses open.
+- [ ] Weather screen: tapping the place name opens saved places; the chat button opens chat,
+  hides while scrolling down and comes back on scrolling up; the gear opens Settings.
+- [ ] Daylight dial: the dot matches the time of day (also for a city in another time zone, and
+  after dark, when it counts down to sunrise); tapping it lists 7 days of sunrise and sunset.
+- [ ] Appearance → pick a bundled font: the weather screen, chat, day detail and sheets all use it;
+  "Big temperature" off restores the thin hero numerals; back to Default restores everything.
+- [ ] Chat: an AI reply carries the "On-device AI" caption; "Will it rain this evening?" gets the
+  built-in answer; "will the weather be good on <a date 3 days out>" names that date; "Best day
+  this week for a long run?" isn't a windy or advisory day when a calmer dry day exists.
+- [ ] The alert sheet, if an alert is active (start and end times, readable sections).
+- [ ] The widget updates and shows where the phone is, not a browsed city.
+- [ ] Notifications, if on: the status notification says "Current location".
+- [ ] Day detail, locations sheet, unit switch, Back from every screen; no crash or ANR.
+- [ ] Then: Play Console → Testing → Closed testing → *Promote release* from Internal (same bundle,
+  no rebuild).
+
+### Stage 3 — Closed Testing (about 5–7 days)
+Closed is for wider eyes, especially phones that aren't Pixels.
+- [ ] Ask testers on Samsung / OnePlus / Xiaomi to check: chat (on-device if their phone has it,
+  otherwise the "needs on-device AI or your own key" note), notifications firing on a normal day,
+  the widget.
+- [ ] Watch Console's pre-launch report and Android Vitals for the closed track.
+- [ ] **Gate to Production:** no crash or ANR attributable to 19; no wrong-day or invented-number
+  chat answer reported; any issue found either fixed (→ versionCode 20, back to Stage 1) or written
+  down as deferred.
+
+### Stage 4 — Production
+- [ ] Before submitting: Data safety form (chat questions go to OpenRouter only with the user's own
+  key; background checks no longer use the phone's geocoder — section 4) and the Location
+  permissions declaration, both against `docs/privacy.html`.
+- [ ] Promote the closed release to Production as a **staged rollout**: 20% → watch Vitals 1–2
+  days → 50% → 100%. Production chat is broken for everyone on 17 (dead shared key), so don't
+  stall between steps without a reason.
+- [ ] After 100%: delete the old shared OpenRouter key; update `CLAUDE.md`'s launch status;
+  record the release here.
+
+**Release notes draft (en-US):**
+
+```
+• AI chat now runs on your phone's built-in AI where available — free, works offline, and nothing you type leaves your phone
+• Chat answers about a specific date, tonight or tomorrow afternoon are more accurate
+• Choose the app's font: eight open fonts, including Ubuntu, Fira Sans and JetBrains Mono
+• A round daylight dial shows where you are in the day, with a week of sunrise and sunset times
+• A simpler Settings screen, and a cleaner top of the weather screen: tap the place name to switch places
+• Clearer weather-alert details, with start and end times up front
+• Tidier Settings
+• Fixes for time-of-day visuals in other time zones, the widget's location, and accessibility
+```
+
+---
+
 ## Release history moved from `CLAUDE.md` (2026-10-06)
 
 These paragraphs sat in `CLAUDE.md`'s "Play Store launch status" section until 2026-10-06 and were moved

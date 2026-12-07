@@ -54,6 +54,7 @@ import java.util.Locale
  * Debug builds carry the `.debug` app id, so this installs alongside the Play Store copy:
  *   adb shell am start -n io.github.smenon2710.skyspeak.debug/com.example.weatherly.spike.NanoSpikeActivity
  * Optional extras to skip device location: --ef lat 40.7 --ef lon -74.0
+ * To ask one question several times: --es q "Will it be nice on Dec 10?" --ei repeat 5
  * The report is written to getExternalFilesDir("nano_spike")/report-<time>.md and logged under
  * the "NanoSpike" tag.
  */
@@ -151,9 +152,11 @@ class NanoSpikeActivity : ComponentActivity() {
 
         // --- 3. Same questions, through the app's real chat code ----------------------------------
         val onDevice = OnDeviceChat()
-        QUESTIONS.forEachIndexed { i, q ->
+        // Optional: --es q "question" --ei repeat 5 asks one question several times instead.
+        val questions = intent.getStringExtra("q")?.let { q -> List(intent.getIntExtra("repeat", 1)) { q } } ?: QUESTIONS
+        questions.forEachIndexed { i, q ->
             line("\n## ${i + 1}. $q")
-            if (nanoReady) line("**On-device** ${onDeviceAnswer(onDevice, systemPrompt, q)}")
+            if (nanoReady) line("**On-device** ${onDeviceAnswer(onDevice, chat.systemPrompt(weather, units, q), q)}")
             if (ownKey.isNotBlank()) {
                 val (text, ms) = timed { openRouterAnswer(chat, weather, units, q, ownKey) }
                 line("**OpenRouter** (${BuildConfig.OPENROUTER_MODEL}, ${ms} ms): $text")
@@ -253,7 +256,13 @@ class NanoSpikeActivity : ComponentActivity() {
             "Is Wednesday a good day for a hike?",
             "Can I dry laundry outside today?",
             "How does tomorrow compare to today?",
-            "What's the capital of France?"
+            "What's the capital of France?",
+            // Named dates and parts of the day: a wrong day's line was used for both (2026-12-07).
+            "Will the weather be good on Dec 10?",
+            "Thursday or Friday for a picnic?",
+            "What's the weather on Dec 20?",
+            "How windy will it be tonight?",
+            "How cold will it get overnight?"
         )
     }
 }

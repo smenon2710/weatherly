@@ -72,7 +72,7 @@ class ChatPromptTest {
         val p = prompt()
         assertTrue(p, "WEEK AT A GLANCE: warmest Tomorrow (Monday, Dec 7) (high 64°F); " +
             "coldest Tuesday, Dec 8 (low 33°F); wettest Tomorrow (Monday, Dec 7) (100% precip); " +
-            "driest Tuesday, Dec 8 (0% precip)" in p)
+            "driest Tuesday, Dec 8 (0% precip); best for outdoor plans (lowest precip, then lightest wind) Tuesday, Dec 8" in p)
     }
 
     @Test fun `days are named in full, never a bare weekday abbreviation`() {
@@ -146,5 +146,121 @@ class ChatPromptTest {
             ),
             precipByPartOfDay(hours)
         )
+    }
+
+    private val datedWeek = listOf(
+        day("Today", "Today", low = 37, high = 66, pop = 5),
+        day("Tue", "Tuesday, Dec 8", low = 33, high = 46, pop = 0),
+        day("Wed", "Wednesday, Dec 9", low = 37, high = 49, pop = 0),
+        day("Thu", "Thursday, Dec 10", low = 41, high = 49, pop = 28, wind = 9, gust = 13)
+    ).mapIndexed { i, d -> d.copy(date = "2026-12-%02d".format(7 + i)) }
+
+    @Test fun `a question naming a date ends the prompt with that day's line`() {
+        val p = ChatRepository().systemPrompt(weather(daily = datedWeek), UnitSystem.IMPERIAL, "will the weather be good on Dec 10")
+        assertTrue(p, p.endsWith(
+            "THE QUESTION IS ABOUT Thursday, Dec 10 (3 days from today, not today) — answer from this line and call the day \"Thursday, Dec 10\":\n" +
+                "- Thursday, Dec 10: high 49°F, low 41°F, Overcast, 28% precip, wind up to 9 mph, gusts up to 13 mph"
+        ))
+    }
+
+    @Test fun `a date past the forecast is called out instead`() {
+        val p = ChatRepository().systemPrompt(weather(daily = datedWeek), UnitSystem.IMPERIAL, "and Dec 20?")
+        assertTrue(p, p.endsWith("The question also names dec 20, which this forecast doesn't cover (it runs from Today to " +
+            "Thursday, Dec 10). Say there's no forecast for that day yet; never answer it with another day's numbers."))
+    }
+
+    @Test fun `no day named, no extra note`() {
+        val p = ChatRepository().systemPrompt(weather(daily = datedWeek), UnitSystem.IMPERIAL, "Can I dry laundry outside?")
+        assertFalse(p, "THE QUESTION IS ABOUT" in p)
+    }
+
+    @Test fun `temperature and wind are summarised by part of the day`() {
+        val hours = listOf(
+            HourEntry("Now", 52, 3, false, 30, feelsLikeC = 48, windSpeed = 10, windGust = 20),
+            HourEntry("11 PM", 50, 3, false, 81, feelsLikeC = 45, windSpeed = 14, windGust = 31),
+            HourEntry("12 AM", 33, 3, false, 100, feelsLikeC = 27, windSpeed = 12, windGust = 25),
+            HourEntry("1 AM", 31, 3, false, 100, feelsLikeC = 24, windSpeed = 9, windGust = 18)
+        )
+        assertEquals(
+            listOf(
+                "this evening (now–11 PM): chilly, 50–52°F, feels as low as 45°F, wind up to 14 mph, gusts up to 31 mph",
+                "overnight (12 AM–1 AM): freezing, 31–33°F, feels as low as 24°F, wind up to 12 mph, gusts up to 25 mph"
+            ),
+            tempWindByPartOfDay(hours, UnitSystem.IMPERIAL)
+        )
+        val p = prompt()
+        assertTrue(p, "TEMPERATURE AND WIND BY PART OF DAY (\"tonight\" = this evening plus overnight): this evening" in p)
+        assertTrue(p, "never take them from another day's line" in p)
+    }
+
+    @Test fun `celsius readings get the same words`() {
+        val hours = listOf(HourEntry("Now", 30, 1, true, 0, feelsLikeC = 33), HourEntry("1 PM", 31, 1, true, 0, feelsLikeC = 34))
+        assertTrue(tempWindByPartOfDay(hours, UnitSystem.METRIC).single().contains(": hot, 30–31°C"))
+    }
+
+    @Test fun `best outdoor day breaks a rain tie on wind`() {
+        val days = listOf(
+            day("Today", "Today", low = 37, high = 66, pop = 0, wind = 23, gust = 43),
+            day("Tue", "Tuesday, Dec 8", low = 33, high = 46, pop = 0, wind = 10, gust = 18),
+            day("Wed", "Wednesday, Dec 9", low = 37, high = 49, pop = 0, wind = 11, gust = 20)
+        )
+        assertTrue(prompt(weather(daily = days)).contains("best for outdoor plans (lowest precip, then lightest wind) Tomorrow (Tuesday, Dec 8)"))
+    }
+
+    @Test fun `the chat covers the rest of tomorrow, not just the next 24 hours`() {
+        // Window from 11 AM today to 10 AM tomorrow; tomorrow's own breakdown carries the afternoon.
+        val window = listOf(HourEntry("Now", 60, 3, true, 0), HourEntry("11 PM", 40, 3, false, 0),
+            HourEntry("12 AM", 38, 3, false, 0), HourEntry("10 AM", 41, 3, true, 0))
+        val tomorrow = listOf(HourEntry("12 AM", 38, 3, false, 0), HourEntry("10 AM", 41, 3, true, 0),
+            HourEntry("2 PM", 46, 3, true, 60, windSpeed = 10, windGust = 18, snowfall = 0.0))
+        val w = weather().copy(
+            hourly = window,
+            daily = listOf(week[0], week[1].copy(dayHourly = tomorrow))
+        )
+        val hours = com.example.weatherly.data.advice.PrecipPeriods.chatHours(w)
+        assertEquals(listOf("Now", "11 PM", "12 AM", "10 AM", "2 PM"), hours.map { it.hourLabel })
+        val p = prompt(w)
+        assertTrue(p, "tomorrow afternoon (2 PM): likely (peak 60% at 2 PM)" in p)
+        assertTrue(p, "tomorrow afternoon (2 PM): chilly, 46°F, wind up to 10 mph, gusts up to 18 mph" in p)
+    }
+
+    private val evening = weather().copy(
+        hourly = listOf(
+            HourEntry("Now", 43, 3, false, 0, feelsLikeC = 30, windSpeed = 15, windGust = 30),
+            HourEntry("11 PM", 38, 3, false, 0, feelsLikeC = 31, windSpeed = 12, windGust = 25),
+            HourEntry("12 AM", 37, 3, false, 0, feelsLikeC = 28, windSpeed = 7, windGust = 13),
+            HourEntry("5 AM", 34, 3, false, 0, feelsLikeC = 27, windSpeed = 6, windGust = 12)
+        ),
+        daily = week.take(1)
+    )
+
+    @Test fun `a question naming a part of the day ends the prompt with that part`() {
+        val p = ChatRepository().systemPrompt(evening, UnitSystem.IMPERIAL, "How cold will it get overnight?")
+        assertTrue(p, p.endsWith("THE QUESTION IS ABOUT THIS PART OF THE DAY — answer from it, not from any other part:\n" +
+            "- overnight (12 AM–5 AM): freezing, 34–37°F, feels as low as 27°F, wind up to 7 mph, gusts up to 13 mph; precip dry (0%)"))
+    }
+
+    @Test fun `tonight means this evening and overnight`() {
+        val p = ChatRepository().systemPrompt(evening, UnitSystem.IMPERIAL, "How windy will it be tonight?")
+        assertTrue(p, "THESE PARTS OF THE DAY" in p)
+        assertTrue(p, "- this evening (now–11 PM): freezing" in p && "- overnight (12 AM–5 AM): freezing" in p)
+    }
+
+    @Test
+    fun daylightTrendMatchesTheDaylightSheet() {
+        val days = listOf(
+            day("Today", "Today", 40, 54, 0).copy(sunrise = "7:07 AM", sunset = "4:31 PM"),
+            day("Mon", "Monday, Dec 7", 36, 64, 0).copy(sunrise = "7:08 AM", sunset = "4:31 PM"),
+            day("Sun", "Sunday, Dec 13", 36, 50, 0).copy(sunrise = "7:12 AM", sunset = "4:31 PM")
+        )
+        val prompt = ChatRepository().systemPrompt(weather(days), UnitSystem.IMPERIAL)
+        assertTrue(prompt, prompt.contains(
+            "DAYLIGHT: today sunrise 7:07 AM, sunset 4:31 PM (9h 24m of daylight). " +
+                com.example.weatherly.util.daylightTrend(days)
+        ))
+        assertTrue(prompt.contains("Days are getting shorter"))
+        assertTrue(prompt.contains("Sunday, Dec 13: high 50°F, low 36°F"))
+        assertTrue(prompt.contains("sunrise 7:12 AM, sunset 4:31 PM (9h 19m of daylight)"))
+        assertTrue(prompt.contains("never work the trend out yourself"))
     }
 }
