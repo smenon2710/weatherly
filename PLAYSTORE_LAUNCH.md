@@ -1000,8 +1000,9 @@ the Day…").
   emulator's 1.0.17 copy; the saved place (Miami) and the alert-notification setting carried over;
   Settings showed 1.0.18 and the new pages; font licences, the daylight dial and its 7-day sheet,
   and a chat quick answer all worked; no crash or ANR in logcat.
-- [ ] Upload to Internal Testing with the release notes below; record Console warnings.
-- [ ] **Get it onto the Pixel from the Play Store.** (On 2026-12-07 the phone still had versionCode
+- [x] **Uploaded to Internal Testing, 2026-12-07** with the short release notes below (the first draft was over Play's 500-character limit). Console warnings weren't recorded.
+- [x] **On the Pixel from the Play Store, 2026-12-07 12:46** — `versionCode=19`, `1.0.18`, installer `com.android.vending`, signed with Play's app-signing key (`0309e0fe…`) with a source stamp. The update only came through once the phone's account was added to the Internal testers list and opted in; it had shown "You're a beta tester" without offering the update. The debug build was uninstalled from the phone.
+- [x] ~~**Get it onto the Pixel from the Play Store.**~~ (On 2026-12-07 the phone still had versionCode
   17 — 18 never reached it.) Make sure the phone's Google account is on the Internal Testing
   list, open the opt-in link, then update from the Play Store. Never sideload over the Play copy.
 
@@ -1044,17 +1045,14 @@ Closed is for wider eyes, especially phones that aren't Pixels.
 - [ ] After 100%: delete the old shared OpenRouter key; update `CLAUDE.md`'s launch status;
   record the release here.
 
-**Release notes draft (en-US):**
+**Release notes (en-US, as published — under Play's 500-character limit):**
 
 ```
-• AI chat now runs on your phone's built-in AI where available — free, works offline, and nothing you type leaves your phone
-• Chat answers about a specific date, tonight or tomorrow afternoon are more accurate
-• Choose the app's font: eight open fonts, including Ubuntu, Fira Sans and JetBrains Mono
-• A round daylight dial shows where you are in the day, with a week of sunrise and sunset times
-• A simpler Settings screen, and a cleaner top of the weather screen: tap the place name to switch places
-• Clearer weather-alert details, with start and end times up front
-• Tidier Settings
-• Fixes for time-of-day visuals in other time zones, the widget's location, and accessibility
+• AI chat runs on your phone's built-in AI where available: free, offline, private
+• More accurate chat answers for specific days and times
+• New font choices and a round daylight dial
+• Simpler Settings; tap the place name to switch places
+• Clearer alert details, plus widget, time zone and accessibility fixes
 ```
 
 ---
