@@ -1014,7 +1014,7 @@ layouts (`dfb2f52`); C1(c) (`91c145f`). Details in `IMPROVEMENTS.md`.
 • Fixes for time-of-day visuals in other time zones, the widget's location, and accessibility
 ```
 
-## versionCode 19 (1.0.18) — chat fixes found in versionCode 18's Internal Testing (planned 2026-12-07)
+## versionCode 19 (1.0.18) — chat fixes found in versionCode 18's Internal Testing (planned 2026-12-07; live in Production at 100%, 2026-12-07)
 
 **Decision (2026-12-07):** versionCode 18 is **not** promoted to Closed Testing. Internal testing
 turned up on-device AI answers built from the wrong day's forecast; the fixes ship as versionCode
@@ -1103,12 +1103,20 @@ Closed is for wider eyes, especially phones that aren't Pixels.
 - [x] **Submitted to Production, 2026-12-07, at 100% rollout** (the user's choice, instead of the
   planned 20% → 50% → 100%), with the Data safety form (Diagnostics and Device or other IDs added)
   and the new full description, all in one review. Same bundle, 19 (1.0.18), same short release
-  notes. Record when Google approves and it is live.
+  notes.
+- [x] **Live in Production, 2026-12-07** — approved the same day; the user saw 1.0.18 on the
+  Play Store that evening. Exact publish time and submission ID weren't recorded. It replaces
+  versionCode 17 (1.0.16).
 - [x] ~~Promote the closed release to Production as a **staged rollout**:~~ went to 100% directly (above). Was: 20% → watch Vitals 1–2
   days → 50% → 100%. Production chat is broken for everyone on 17 (dead shared key), so don't
   stall between steps without a reason.
-- [ ] After 100%: delete the old shared OpenRouter key; update `CLAUDE.md`'s launch status;
-  record the release here.
+- [x] `CLAUDE.md`'s launch status updated and the release recorded here (2026-12-07).
+- [ ] Delete the old shared OpenRouter key in the OpenRouter dashboard — nothing in Production
+  uses it now; only phones still on 17 or earlier call it, and it already answers 401.
+- [ ] Check the live store page: the new full description, and Data safety listing Diagnostics and
+  Device or other IDs.
+- [ ] Watch Android Vitals for 1.0.18 over the next days (went straight to 100%, so halting the
+  rollout is the only lever).
 
 **Release notes (en-US, as published — under Play's 500-character limit):**
 

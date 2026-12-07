@@ -2260,5 +2260,6 @@ through all three tracks:
   - The store title "SkySpeak: Weather Chat" and developer name "Scorp Labs Apps" (sent
     2026-11-03) were found approved; `README.md` renamed.
 
-**Still to record:** Google's approval and the date 19 goes live; then delete the old shared
-OpenRouter key.
+**Live in Production, 2026-12-07:** approved the same day and seen on the Play Store that
+evening, replacing versionCode 17. Still open (in `IMPROVEMENT_BACKLOG.md`): delete the old
+shared OpenRouter key, check the live store page and Data safety section, watch Android Vitals.

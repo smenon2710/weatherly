@@ -1,6 +1,6 @@
 # SkySpeak — Improvement Backlog
 
-**Compiled:** 2026-10-06, against `main` at `14af251` (versionCode 16 / 1.0.15, then in Production review — published at 100% by 2026-10-27). **Updated 2026-11-03:** versionCode 17 (1.0.16) published to Production 2026-10-29; its finished rows moved to `IMPROVEMENTS.md`. **Updated 2026-12-07:** versionCode 18 (1.0.17) built from `79ee282` and published to Internal Testing; its finished rows moved to `IMPROVEMENTS.md`, release steps in `PLAYSTORE_LAUNCH.md`. **Updated again 2026-12-07:** versionCode 19 (1.0.18) went Internal → Closed → Production (submitted at 100%, in Google's review); C2 and the store-listing item closed.
+**Compiled:** 2026-10-06, against `main` at `14af251` (versionCode 16 / 1.0.15, then in Production review — published at 100% by 2026-10-27). **Updated 2026-11-03:** versionCode 17 (1.0.16) published to Production 2026-10-29; its finished rows moved to `IMPROVEMENTS.md`. **Updated 2026-12-07:** versionCode 18 (1.0.17) built from `79ee282` and published to Internal Testing; its finished rows moved to `IMPROVEMENTS.md`, release steps in `PLAYSTORE_LAUNCH.md`. **Updated again 2026-12-07:** versionCode 19 (1.0.18) went Internal → Closed → Production (submitted at 100%); C2 and the store-listing item closed. **Live in Production 2026-12-07.**
 
 Everything still open, in one place. Pulled from `IMPROVEMENTS.md`, `NOTIFICATIONS_ROADMAP.md`,
 `PREMIUM_UX_ROADMAP.md`, `AI_ROADMAP_NEXT_VERSION.md`, `PLAYSTORE_LAUNCH.md`, a same-day review
@@ -68,8 +68,8 @@ No code needed unless a check turns something up.
     solstice with a high-altitude Southern Hemisphere site.
 - **Known gap:** granting background location directly in system Settings while on the Weather
   screen doesn't trigger an immediate check; it waits up to 30 minutes.
-- **Android Vitals:** watch crash and ANR rate for versionCode 19 once it is live in Production
-  (submitted at 100% on 2026-12-07, so there was no staged rollout to stop at) — halt the rollout
+- **Android Vitals:** watch crash and ANR rate for versionCode 19, live in Production since
+  2026-12-07 (at 100%, so there was no staged rollout to stop at) — halt the rollout
   from the Production release page if 1.0.18 shows a crash or ANR spike. Re-check
   Policy → App content after rollout; `REQUEST_IGNORE_BATTERY_OPTIMIZATIONS` may still be queried.
 - **V5 — "Optimised resource shrinking isn't enabled"** is still flagged despite
@@ -80,10 +80,10 @@ No code needed unless a check turns something up.
   (see `CLAUDE.md`'s "Test device vs. Production"). Debug builds now use the `.debug` app id and
   install beside it.
 - **Shared OpenRouter key.** Dead since 2026-12-06 (401 "User not found"); only versionCode 17
-  and earlier use it. Once versionCode 19 is live in Production, delete it in the OpenRouter
-  dashboard. (The Data safety form was updated with the 19 submission, including Google ML Kit's
+  and earlier use it. versionCode 19 is live in Production (2026-12-07), so delete it now in the
+  OpenRouter dashboard. (The Data safety form was updated with the 19 submission, including Google ML Kit's
   diagnostics — `PLAYSTORE_LAUNCH.md` section 4.)
-- **Check after the 19 review:** that the store page shows the new full description and the Data
+- **Check now that 19 is live:** that the store page shows the new full description and the Data
   safety section lists Diagnostics and Device or other IDs; that `docs/privacy.html` on GitHub
   Pages is the 2026-12-07 version.
 
