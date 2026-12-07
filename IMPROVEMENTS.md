@@ -1913,3 +1913,29 @@ in the Settings key field (Compose now prefers `SecureTextField`) and
 `rememberModalBottomSheetState` in `WeatherScreen.kt` (now `rememberBottomSheetState`). Both
 touch UI that was tuned on a device — the detail sheet's `skipPartiallyExpanded` fix in particular
 — so they should be changed with an on-device check, not as part of this upgrade.
+
+## Completed — targetSdk 37 / Android 17 (2026-12-06, not yet released)
+
+**What changed.** `targetSdk` 36 → 37 in `app/build.gradle.kts`. No code changes were needed.
+
+**Android 17 changes reviewed** (developer.android.com "Behavior changes: apps targeting Android
+17"). Relevant here: Certificate Transparency on by default; the widget `RemoteViews`
+bitmap-memory limit becoming an `IllegalArgumentException`; large-screen orientation/resizability
+opt-out removed; background-activity-launch rules extended to `IntentSender`. Not relevant (the app
+doesn't use them): local network access, SMS OTP, background audio, native libraries, contacts,
+Bluetooth, reflection on static finals. No changes to location, notifications or WorkManager are
+listed.
+
+**How it was verified** (debug build, Pixel 9 Pro on Android 17):
+- `test assembleDebug assembleRelease lint`: 100/100 tests; lint reports nothing new.
+- All six API hosts' certificates carry 2–3 embedded SCTs (checked with `openssl` from the Mac);
+  on the phone the forecast, air quality, NWS alerts, geocoding and NOAA tides (Ocean City, NJ)
+  all returned 200 with no TLS errors.
+- `WidgetQaActivity` rendered all 17 size tiers with live data; no bitmap-limit exception, no
+  crash. The widget's bitmaps are a 4×200 gradient and icons of at most 22dp, far under the
+  ~22 MB budget on that screen.
+- Background location and notification permissions granted by `adb`; switching "Weather Status
+  Notification" on ran `WeatherAlertWorker` and posted the ongoing notification ("53° · Drizzle",
+  correct place and H/L). That run started with the app in the foreground; forcing a run from the
+  shell failed (`cmd jobscheduler` can't find WorkManager's namespaced job), so a fully
+  background run is checked by the next periodic run.

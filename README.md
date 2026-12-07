@@ -95,7 +95,7 @@ See `CLAUDE.md` for full architecture details.
 ## Notes
 - Conditions use WMO weather codes (Open-Meteo's format); see `util/WeatherIcon.kt`.
 - Library versions are recent stable picks; bump them if Android Studio suggests.
-- minSdk 26; compileSdk 37.1; targetSdk 36. Kotlin 2.5 (built into AGP 9), Compose BOM 2026.12.00.
+- minSdk 26; compileSdk 37.1; targetSdk 37. Kotlin 2.5 (built into AGP 9), Compose BOM 2026.12.00.
 - Play Store submission status and checklist: see `PLAYSTORE_LAUNCH.md`.
 - Open work: see `IMPROVEMENT_BACKLOG.md`. Completed work and its verification notes: `IMPROVEMENTS.md`.
 - Product and adoption recommendations: see [USER_ADOPTION_SUGGESTIONS.md](USER_ADOPTION_SUGGESTIONS.md) for the source-based review, priorities, and suggested usability checks.

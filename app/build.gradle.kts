@@ -22,7 +22,7 @@ val openRouterModel: String =
 android {
     namespace = "com.example.weatherly"
     // Compile against Android 17 (API 37.1), the minimum Compose BOM 2026.12 and current AndroidX
-    // require. targetSdk stays 36: the app's runtime behaviour doesn't change until it's raised.
+    // require. targetSdk 37 (Android 17 rules) since versionCode 18.
     compileSdk {
         version = release(37) { minorApiLevel = 1 }
     }
@@ -30,7 +30,7 @@ android {
     defaultConfig {
         applicationId = "io.github.smenon2710.skyspeak"
         minSdk = 26
-        targetSdk = 36
+        targetSdk = 37
         versionCode = 17
         versionName = "1.0.16"
 
