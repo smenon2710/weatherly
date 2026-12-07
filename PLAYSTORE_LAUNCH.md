@@ -1100,10 +1100,11 @@ Closed is for wider eyes, especially phones that aren't Pixels.
   the app; new full store description (Store Listing Content); Data safety answers (section 4,
   "Change for versionCode 19"). Location permissions declaration: no change — it never named the
   geocoder, and background checks still send location only to Open-Meteo and the NWS.
-- [ ] Before submitting, in Play Console: Data safety form — add Diagnostics and Device or other
-  IDs (collected, not shared, required, Analytics); main store listing — paste the new full
-  description. Send both with the release.
-- [ ] Promote the closed release to Production as a **staged rollout**: 20% → watch Vitals 1–2
+- [x] **Submitted to Production, 2026-12-07, at 100% rollout** (the user's choice, instead of the
+  planned 20% → 50% → 100%), with the Data safety form (Diagnostics and Device or other IDs added)
+  and the new full description, all in one review. Same bundle, 19 (1.0.18), same short release
+  notes. Record when Google approves and it is live.
+- [x] ~~Promote the closed release to Production as a **staged rollout**:~~ went to 100% directly (above). Was: 20% → watch Vitals 1–2
   days → 50% → 100%. Production chat is broken for everyone on 17 (dead shared key), so don't
   stall between steps without a reason.
 - [ ] After 100%: delete the old shared OpenRouter key; update `CLAUDE.md`'s launch status;
