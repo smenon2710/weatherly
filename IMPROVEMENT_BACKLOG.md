@@ -1,6 +1,6 @@
 # SkySpeak — Improvement Backlog
 
-**Compiled:** 2026-10-06, against `main` at `14af251` (versionCode 16 / 1.0.15, then in Production review — published at 100% by 2026-10-27). **Updated 2026-11-03:** versionCode 17 (1.0.16) published to Production 2026-10-29; its finished rows moved to `IMPROVEMENTS.md`.
+**Compiled:** 2026-10-06, against `main` at `14af251` (versionCode 16 / 1.0.15, then in Production review — published at 100% by 2026-10-27). **Updated 2026-11-03:** versionCode 17 (1.0.16) published to Production 2026-10-29; its finished rows moved to `IMPROVEMENTS.md`. **Updated 2026-12-07:** versionCode 18 (1.0.17) built from `79ee282` and published to Internal Testing; its finished rows moved to `IMPROVEMENTS.md`, release steps in `PLAYSTORE_LAUNCH.md`.
 
 Everything still open, in one place. Pulled from `IMPROVEMENTS.md`, `NOTIFICATIONS_ROADMAP.md`,
 `PREMIUM_UX_ROADMAP.md`, `AI_ROADMAP_NEXT_VERSION.md`, `PLAYSTORE_LAUNCH.md`, a same-day review
@@ -77,8 +77,13 @@ No code needed unless a check turns something up.
   of versionCode 17, signed with Play's app-signing key, so no locally built APK installs over it
   (see `CLAUDE.md`'s "Test device vs. Production"). Debug builds now use the `.debug` app id and
   install beside it.
+- **versionCode 18 (1.0.17) — in Internal Testing since 2026-12-07.** Next: the Pixel check after
+  the Play Store update, then Closed Testing and Production (checklist in `PLAYSTORE_LAUNCH.md`'s
+  "versionCode 18" section). Watch Android Vitals once it's in Production.
 - **Shared OpenRouter key (versionCode 18).** It was found dead on 2026-12-06 (401 "User not
   found"), so AI chat in versionCode 17 fails for everyone without their own key until 18 ships.
+  Before 18 goes to Production: update the Data safety form — chat questions no longer go to
+  OpenRouter by default, and background checks no longer use the phone's geocoder.
   After 18 is in Production: update the Data safety "User queries" answer (see
   `PLAYSTORE_LAUNCH.md` section 4) and delete the old key in the OpenRouter dashboard if it exists.
 

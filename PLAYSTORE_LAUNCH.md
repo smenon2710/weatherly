@@ -917,6 +917,48 @@ key kept out of device backups. Not in it: R5, R6, A2, A10 and the rest of secti
 • Privacy policy link in Settings
 ```
 
+## versionCode 18 (1.0.17) — on-device AI chat release (built 2026-12-07)
+
+**Contents:** chat on the phone's Gemini Nano with no built-in OpenRouter key (`4d8e7e5`); Kotlin
+2.5 / Compose BOM 2026.12 / compileSdk 37.1 (`a889bf5`); targetSdk 37 (`556de3b`); the
+background-geocoding privacy fix, R1b, R5, R6, A2, A10, C1(a/b/d), the new Settings and alert-sheet
+layouts (`dfb2f52`); C1(c) (`91c145f`). Details in `IMPROVEMENTS.md`.
+
+- [x] **Built and verified 2026-12-07** from `79ee282` (the version bump: `versionCode = 18`,
+  `versionName = "1.0.17"`). `clean test lint bundleRelease assembleRelease` succeeded; unit tests
+  124/124; lint nothing new. `jarsigner -verify` → `jar verified`, upload key SHA-256 `d625f19f…`;
+  `aapt2` → `versionCode='18' versionName='1.0.17'`, targetSdk 37. The bundle's code contains no
+  `sk-or-` key, no debug-only classes (`NanoSpikeActivity`, `WidgetQaActivity`,
+  `HttpLoggingInterceptor`), and does contain ML Kit GenAI. AAB SHA-256 begins `4c48c6ff74657054`.
+- [x] **Sanity install on the emulator, 2026-12-07** — the release APK installed with `adb install
+  -r` as an upgrade over the emulator's 1.0.15 copy (same upload key); saved place, notification
+  settings and cached forecast carried over; Settings showed 1.0.17 and the new layout; chat showed
+  the no-on-device-AI note (correct for an emulator); no crashes. Not installed on the Pixel: its
+  Play Store copy is signed with Play's key, so a local build can't update it.
+- [x] **Published to Internal Testing, 2026-12-07** (`18 (1.0.17)`). Console warnings at upload
+  weren't recorded.
+- [ ] **Device check on the Pixel 9 Pro** after the Play Store update: Settings → About shows
+  1.0.17; the alert sheet; chat answers with the "On-device AI" caption; "Will it rain this
+  evening?" gets the built-in answer; the four Settings groups; the status notification, if on,
+  says "Current location".
+- [ ] **Before Production:** update the Data safety form — chat questions no longer go to
+  OpenRouter by default (only with the user's own key), and background checks no longer use the
+  phone's geocoder. Re-check the Location permissions declaration against `docs/privacy.html`
+  (pushed with `dfb2f52`); its wording "only to Open-Meteo and the U.S. National Weather Service"
+  is now accurate for the background path.
+- [ ] Closed Testing, then Production (same bundle, promoted).
+- [ ] **After Production:** delete the old shared OpenRouter key in the OpenRouter dashboard.
+
+**Release notes drafted (en-US):**
+
+```
+• AI chat now runs on your phone's built-in AI where available — free, works offline, and nothing you type leaves your phone
+• Clearer weather-alert details, with start and end times up front
+• Tidier Settings
+• Rain questions like "will it rain this evening?" now answered precisely
+• Fixes for time-of-day visuals in other time zones, the widget's location, and accessibility
+```
+
 ## Release history moved from `CLAUDE.md` (2026-10-06)
 
 These paragraphs sat in `CLAUDE.md`'s "Play Store launch status" section until 2026-10-06 and were moved
