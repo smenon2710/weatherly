@@ -29,7 +29,8 @@ object AskedDays {
     private const val ORD = "(?:st|nd|rd|th)?"
     private val MONTH_DAY = Regex("""\b($MONTH)\.?\s+(\d{1,2})$ORD\b""")
     private val DAY_MONTH = Regex("""\b(\d{1,2})$ORD\s+(?:of\s+)?($MONTH)\b""")
-    private val NUMERIC = Regex("""\b(\d{1,2})/(\d{1,2})\b""")
+    // Not a fraction: "1/2 inch", "3/4 in", "1 1/2" are amounts, not January 2 or March 4.
+    private val NUMERIC = Regex("""(?<![\d/]\s?)\b(\d{1,2})/(\d{1,2})\b(?!\s*(?:inch|in\b|"|cm|mm|ft|mile|mi\b|of\b))""")
     private val THE_NTH = Regex("""\bthe\s+(\d{1,2})(?:st|nd|rd|th)\b""")
     private val WEEKDAYS = listOf("monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday")
     private val WEEKDAY = Regex("""\b(${WEEKDAYS.joinToString("|")})\b""")

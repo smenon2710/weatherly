@@ -2181,3 +2181,37 @@ week's shortest or longest day falls in the middle), used word for word by both 
 DAYLIGHT line in the chat prompt; each day line also carries its sunrise, sunset and day length,
 and a rule says to use them rather than working the trend out. 6 tests (`DaylightTest`,
 `ChatPromptTest`). On the Pixel 9 Pro, Nano answered "shorter" 3 out of 3 times.
+
+## Completed — versionCode 19 Smoke Test Fixes (2026-12-07)
+
+A full pass before building versionCode 19: a review of every change since versionCode 18, then the
+debug build on the emulator in light and dark theme, the default font and three bundled fonts
+(Ubuntu, JetBrains Mono, with "Big temperature" off), °F and °C, Franklin Park by day and Tokyo
+at 2 AM, text size 1.3, landscape, every Settings page, chat, the places sheet, a day's detail
+and the Daylight, Wind, Feels like and Air Quality sheets. Found and fixed:
+
+- **7-day highs wrapped** ("15" over "°") at text size 1.3 in a wide font — fixed 34dp slots; now
+  at least 34dp and never wrapping. "Today" was cut to "Tod…" — it now shrinks to fit.
+- **Text ran into rings:** the daylight countdown touched the 6 AM/6 PM ticks and "Moderate" ran
+  into the Air Quality arc — both shrink to fit inside now.
+- **Hero text hard to read in the light theme under a dark sky** (rainy night): the time, H/L and
+  feels-like measured about 2:1. The secondary colour for that case is now `0xFFDCE3EA` (about
+  4.6:1). Older than this release.
+- **"ATMOSPHERE"/"SKY" all but invisible** in the same conditions — headings between cards now sit
+  on a small card-coloured pill.
+- **Chat strip cut "Tokyo" to "T…"** at large text — the place name is dropped there; the header
+  already says "Grounded in Tokyo".
+- **Font licences** were hard-wrapped at 80 characters and broke mid-line on a phone — reflowed
+  into paragraphs (`reflowLicence()`), headings and list items kept on their own lines.
+- **AI key Save** said "Saved" with nothing entered — enabled only when there is something to save.
+- **Font samples** said "72°" for Celsius users — now 22° or 72° to match the units.
+- **Chat dates:** "1/2 inch of rain" would have been read as January 2 — fractions before a unit
+  or after a whole number are not dates.
+- **Chat button** is announced as a button to TalkBack.
+
+158 tests pass (2 new); lint shows no errors and nothing new.
+
+**Decided, kept as is:** at rest, the floating chat button sits over the right edge of the
+7-day list, covering one day's high (Thursday or Saturday, depending on screen height) until the
+list is scrolled. Offered a bottom "Ask about the weather…" bar or moving it back to the top row;
+the user chose to keep the round button (2026-12-07).

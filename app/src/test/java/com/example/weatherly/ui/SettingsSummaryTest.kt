@@ -34,4 +34,12 @@ class SettingsSummaryTest {
             assert(it.fontRes != null && it.licenseFile != null) { "${it.name} has no font or licence" }
         }
     }
+
+    @Test fun `licence text is reflowed into paragraphs`() {
+        val raw = "-----\nUBUNTU FONT LICENCE\n-----\n\nPREAMBLE\nThis licence allows the fonts to be used,\nstudied, modified and\nredistributed freely.\n\n1. First condition\nwraps here.\n2. Second.\n"
+        assertEquals(
+            "UBUNTU FONT LICENCE\n\nPREAMBLE\nThis licence allows the fonts to be used, studied, modified and redistributed freely.\n\n1. First condition wraps here.\n2. Second.",
+            reflowLicence(raw)
+        )
+    }
 }

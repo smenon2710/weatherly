@@ -352,7 +352,7 @@ fun SettingsScreen(
                             Column(Modifier.selectableGroup()) {
                                 AppFont.entries.forEachIndexed { i, font ->
                                     if (i > 0) RowDivider()
-                                    FontRow(font, selected = font == appFont) { onAppFontChange(font) }
+                                    FontRow(font, selected = font == appFont, sample = if (units == UnitSystem.METRIC) "22°" else "72°") { onAppFontChange(font) }
                                 }
                             }
                         }
@@ -498,6 +498,9 @@ fun SettingsScreen(
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Button(
+                                    // Only when there's something to save: it used to say "Saved"
+                                    // with an empty key field and nothing stored.
+                                    enabled = keyInput.isNotBlank() || (hasOwnKey && modelInput != storedModel),
                                     onClick = {
                                         if (keyInput.isNotBlank()) {
                                             settingsViewModel.saveOpenRouterKey(keyInput)
@@ -624,7 +627,7 @@ private fun NavRow(title: String, summary: String, warn: Boolean = false, onClic
 
 /** One font choice, its name and a sample line both set in that font. */
 @Composable
-private fun FontRow(font: AppFont, selected: Boolean, onClick: () -> Unit) {
+private fun FontRow(font: AppFont, selected: Boolean, sample: String, onClick: () -> Unit) {
     val family = remember(font) { font.fontFamily() ?: FontFamily.Default }
     Row(
         modifier = Modifier
@@ -641,7 +644,7 @@ private fun FontRow(font: AppFont, selected: Boolean, onClick: () -> Unit) {
         Column(Modifier.weight(1f)) {
             Text(font.label, color = TextPrimary, fontSize = 16.sp, fontFamily = family)
             Text(
-                if (font == AppFont.DEFAULT) "Your phone's font" else "Partly cloudy, 72° · light breeze",
+                if (font == AppFont.DEFAULT) "Your phone's font" else "Partly cloudy, $sample · light breeze",
                 color = TextSecondary, fontSize = 13.sp, fontFamily = family
             )
         }
@@ -683,17 +686,40 @@ private fun FontLicenses() {
             }
             if (open == file) {
                 val text = remember(file) {
-                    runCatching { context.assets.open("font_licenses/$file").bufferedReader().use { it.readText() } }
+                    runCatching { context.assets.open("font_licenses/$file").bufferedReader().use { reflowLicence(it.readText()) } }
                         .getOrDefault("Couldn't load this licence.")
                 }
                 Text(
-                    text, color = TextSecondary, fontSize = 11.sp, lineHeight = 15.sp,
-                    fontFamily = FontFamily.Monospace, modifier = Modifier.padding(bottom = 12.dp)
+                    text, color = TextSecondary, fontSize = 12.sp, lineHeight = 17.sp,
+                    modifier = Modifier.padding(bottom = 12.dp)
                 )
             }
         }
     }
 }
+
+/**
+ * Licence files are hard-wrapped at about 80 characters, which on a phone breaks every line
+ * mid-sentence. Joins the lines of each paragraph, keeps blank lines between paragraphs, keeps
+ * headings and list items on their own line, and drops "-----" rules.
+ */
+internal fun reflowLicence(raw: String): String =
+    raw.replace("\r\n", "\n")
+        .split(Regex("""\n\s*\n"""))
+        .map { para ->
+            para.lines()
+                .map { it.trim() }
+                .filter { it.isNotEmpty() && !it.all { c -> c == '-' || c == '=' } }
+                .fold(StringBuilder() to false) { (sb, afterHeading), line ->
+                    val listItem = Regex("""^(\d+\.|[a-z]\)|\(?[a-z0-9]\)|[-*•])\s""").containsMatchIn(line)
+                    if (sb.isNotEmpty()) sb.append(if (listItem || afterHeading) "\n" else " ")
+                    sb.append(line)
+                    // "PREAMBLE", "DEFINITIONS": a short all-caps line is a heading, kept on its own line.
+                    sb to (line.length <= 40 && line.any { it.isLetter() } && line == line.uppercase())
+                }.first.toString()
+        }
+        .filter { it.isNotBlank() }
+        .joinToString("\n\n")
 
 private fun licenseName(file: String) = when {
     file.startsWith("Ubuntu") -> "Ubuntu Font Licence 1.0"

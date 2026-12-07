@@ -72,6 +72,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.text.TextAutoSize
 import kotlinx.coroutines.delay
 import androidx.compose.runtime.produceState
 import androidx.compose.ui.semantics.Role
@@ -230,7 +232,11 @@ fun heroTextColors(heroBackdropIsDark: Boolean): Pair<Color, Color> {
     val isDark = LocalIsDarkTheme.current
     return when {
         isDark -> TextPrimary to TextSecondary
-        heroBackdropIsDark -> Color(0xFFE0E6ED) to Color(0xFF8A9BAD)
+        // The secondary tone was 0xFF8A9BAD (dark theme's onSurfaceVariant), but the dark sky fades
+        // toward the cream background by the H/L and feels-like lines: on a rainy night in Tokyo it
+        // measured about 2:1 there (versionCode 19 smoke test). 0xFFDCE3EA is about 4.6:1 at that
+        // point and still a step below the primary tone.
+        heroBackdropIsDark -> Color(0xFFE0E6ED) to Color(0xFFDCE3EA)
         else -> TextPrimary to Color(0xFF233A4F)
     }
 }
@@ -348,8 +354,17 @@ fun GlassCard(
 }
 
 @Composable
-private fun SectionLabel(icon: ImageVector, text: String, tint: Color) {
-    Row(verticalAlignment = Alignment.CenterVertically) {
+private fun SectionLabel(icon: ImageVector, text: String, tint: Color, onBackdrop: Boolean = false) {
+    // [onBackdrop]: a heading between cards sits on the animated sky, which runs from dark to
+    // light down the screen, so no one text colour reads everywhere (light theme, rainy night:
+    // "ATMOSPHERE" all but vanished, versionCode 19 smoke test). A small pill in the card colour
+    // gives it the same background as the cards.
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = if (onBackdrop) Modifier
+            .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.9f), RoundedCornerShape(50))
+            .padding(horizontal = 10.dp, vertical = 4.dp) else Modifier
+    ) {
         Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(15.dp))
         Spacer(Modifier.width(6.dp))
         Text(
@@ -880,13 +895,15 @@ fun SharedTransitionScope.DailyCard(
                         .padding(vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
+                    // Shrinks rather than cutting "Today" to "Tod…" at large text sizes; the fixed
+                    // width keeps every row's icon and bar lined up.
                     Text(
                         day.dayLabel,
                         color = TextPrimary,
-                        fontSize = 16.sp,
                         fontWeight = FontWeight.Medium,
                         maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
+                        softWrap = false,
+                        autoSize = TextAutoSize.StepBased(minFontSize = 11.sp, maxFontSize = 16.sp),
                         modifier = Modifier.width(56.dp)
                     )
                     Column(
@@ -913,7 +930,11 @@ fun SharedTransitionScope.DailyCard(
                     }
                     Text(
                         "${day.lowC}°", color = TextSecondary, fontSize = 15.sp,
-                        modifier = Modifier.width(34.dp), textAlign = TextAlign.End
+                        // At least 34dp so the bars line up, but free to grow: a fixed width
+                        // wrapped "15°" onto two lines at large text in a wide bundled font, and
+                        // would wrap "104°" at any font.
+                        maxLines = 1, softWrap = false,
+                        modifier = Modifier.widthIn(min = 34.dp), textAlign = TextAlign.End
                     )
                     Box(modifier = Modifier.weight(1f).padding(horizontal = 10.dp)) {
                         TempRangeBar(
@@ -925,7 +946,8 @@ fun SharedTransitionScope.DailyCard(
                     }
                     Text(
                         "${day.highC}°", color = TextPrimary, fontSize = 15.sp, fontWeight = FontWeight.SemiBold,
-                        modifier = Modifier.width(34.dp), textAlign = TextAlign.Start
+                        maxLines = 1, softWrap = false,
+                        modifier = Modifier.widthIn(min = 34.dp), textAlign = TextAlign.Start
                     )
                 }
             }
@@ -1022,11 +1044,15 @@ fun ArcGaugeTile(data: MetricTileData, onClick: () -> Unit, modifier: Modifier =
                             style = Stroke(width = sw, cap = StrokeCap.Round))
                     }
                 }
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(data.value, color = textColor, fontSize = 18.sp, fontWeight = FontWeight.Bold,
-                        textAlign = TextAlign.Center)
+                // Kept inside the arc's opening (about 60dp): at large text sizes, or in a wide
+                // bundled font, "Moderate" ran into the arc, so both lines shrink to fit instead.
+                Column(modifier = Modifier.width(60.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(data.value, color = textColor, fontWeight = FontWeight.Bold,
+                        textAlign = TextAlign.Center, maxLines = 1, softWrap = false,
+                        autoSize = TextAutoSize.StepBased(minFontSize = 11.sp, maxFontSize = 18.sp))
                     data.sub?.let {
-                        Text(it, color = textSecColor, fontSize = 10.sp, textAlign = TextAlign.Center, maxLines = 1)
+                        Text(it, color = textSecColor, textAlign = TextAlign.Center, maxLines = 1, softWrap = false,
+                            autoSize = TextAutoSize.StepBased(minFontSize = 7.sp, maxFontSize = 10.sp))
                     }
                 }
             }
@@ -1214,10 +1240,14 @@ fun SunTile(data: MetricTileData, timezone: String?, onClick: () -> Unit, modifi
                     drawCircle(dotCol, radius = 6.dp.toPx(), center = dot)
                 }
                 if (state != null) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text(durationText(state.minutesToNext), color = textPrimary, fontSize = 17.sp,
-                            fontWeight = FontWeight.SemiBold, maxLines = 1)
-                        Text(if (state.isDay) "to sunset" else "to sunrise", color = textSec, fontSize = 11.sp, maxLines = 1)
+                    // Inside the ring, clear of the 6 AM/6 PM ticks (about 80dp apart); shrinks to fit at large text sizes and in
+                    // wide fonts rather than running into the ring.
+                    Column(modifier = Modifier.width(70.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text(durationText(state.minutesToNext), color = textPrimary,
+                            fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false,
+                            autoSize = TextAutoSize.StepBased(minFontSize = 10.sp, maxFontSize = 17.sp))
+                        Text(if (state.isDay) "to sunset" else "to sunrise", color = textSec, maxLines = 1, softWrap = false,
+                            autoSize = TextAutoSize.StepBased(minFontSize = 8.sp, maxFontSize = 11.sp))
                     }
                 }
             }
@@ -1560,14 +1590,14 @@ fun MetricsGrid(
         // Air Quality carries an `advisory` line (see MetricTileData.advisory) that Pressure
         // never does, so without matching them to the row's tallest child, Pressure's card wraps
         // shorter than AQI's — same fix as the Sunrise+Visibility row below.
-        SectionLabel(Icons.Filled.Air, "Atmosphere", Teal)
+        SectionLabel(Icons.Filled.Air, "Atmosphere", Teal, onBackdrop = true)
         Row(modifier = Modifier.height(IntrinsicSize.Max), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             m["Air Quality"]?.let { t -> ArcGaugeTile(t, { click(t) }, Modifier.weight(1f).fillMaxHeight()) }
             m["Pressure"]?.let { t -> ArcGaugeTile(t, { click(t) }, Modifier.weight(1f).fillMaxHeight()) }
         }
 
         // ── Sky: Visibility + Moon Phase (compact, side by side since the sun moved up) ──
-        SectionLabel(Icons.Filled.WbTwilight, "Sky", Orange)
+        SectionLabel(Icons.Filled.WbTwilight, "Sky", Orange, onBackdrop = true)
         Row(modifier = Modifier.height(IntrinsicSize.Max), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             m["Visibility"]?.let { t -> ArcGaugeTile(t, { click(t) }, Modifier.weight(1f).fillMaxHeight()) }
             m["Moon Phase"]?.let { t -> MoonTile(t, { click(t) }, Modifier.weight(1f).fillMaxHeight(), compact = true) }

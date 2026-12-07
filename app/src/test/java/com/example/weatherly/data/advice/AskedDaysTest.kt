@@ -54,4 +54,12 @@ class AskedDaysTest {
         assertEquals(emptyList<Int>(), days("is it 50/50 for rain")) // not a date
         assertEquals(emptyList<Int>(), days("may I go out?"))
     }
+
+    @Test fun `fractions are amounts, not dates`() {
+        assertEquals(emptyList<Int>(), days("will we get 1/2 inch of rain?"))
+        assertEquals(emptyList<String>(), outside("will we get 1/2 inch of rain?"))
+        assertEquals(emptyList<String>(), outside("about 3/4 in of snow"))
+        assertEquals(emptyList<String>(), outside("1 1/2 cm overnight?"))
+        assertEquals(listOf(3), days("rain on 12/10?"))
+    }
 }

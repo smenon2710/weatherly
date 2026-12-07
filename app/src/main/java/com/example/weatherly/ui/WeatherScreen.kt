@@ -62,6 +62,7 @@ import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults
 import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.semantics.Role
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
@@ -764,7 +765,7 @@ private fun SharedTransitionScope.WeatherContentBody(
                 .shadow(6.dp, CircleShape, clip = false)
                 .clip(CircleShape)
                 .background(Cyan)
-                .clickable(onClickLabel = "Open chat") { onOpenChat() },
+                .clickable(onClickLabel = "Open chat", role = Role.Button) { onOpenChat() },
             contentAlignment = Alignment.Center
         ) {
             Icon(
