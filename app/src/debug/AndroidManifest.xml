@@ -7,6 +7,11 @@
             android:name=".widget.WidgetQaActivity"
             android:exported="true"
             android:theme="@style/Theme.Weatherly" />
+        <!-- Debug-only on-device Gemini Nano spike — see NanoSpikeActivity's kdoc. Never in release. -->
+        <activity
+            android:name=".spike.NanoSpikeActivity"
+            android:exported="true"
+            android:theme="@style/Theme.Weatherly" />
     </application>
 
 </manifest>

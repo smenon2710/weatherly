@@ -122,6 +122,15 @@ below for the full form flow):
 | Precise location | Yes, including in the background if the user opts into either notification feature below | Yes (Open-Meteo, to fetch the forecast; National Weather Service, to check for active weather alerts — U.S. locations only) | App functionality |
 | User queries (chat) | Optional | Yes (OpenRouter), only when a key is configured | App functionality |
 
+**Change for versionCode 18 (on-device chat, 2026-12-06):** the app no longer ships an OpenRouter
+key. Chat questions are answered by Gemini Nano on the phone where available, and go to OpenRouter
+only if the user enters their own key in Settings. Proposed form answer for User queries: keep
+**Collected: optional** and **Shared: Yes (OpenRouter), App functionality**, since a user with their
+own key still sends questions there; on-device processing alone isn't "collection" in Play's
+definition, but the own-key path is. Update it when versionCode 18 goes to Production, not before —
+earlier versions still send every AI question to OpenRouter. `docs/privacy.html` already describes
+both (dated 2026-12-06; it names the version each sentence applies to).
+
 *(Corrected from an earlier draft: location **is** shared with Open-Meteo — the app has no backend, so coordinates go directly from device to Open-Meteo's API. This matches `docs/privacy.html`. Updated 2026-07-16 to add the National Weather Service as a third recipient of location data. Updated again 2026-09-09 to reflect background collection for the new opt-in notification features — see `NOTIFICATIONS_ROADMAP.md`.)*
 
 <details>
@@ -309,6 +318,14 @@ Replace Open-Meteo with a weather API that permits commercial use on a free tier
 ---
 
 ## AI Assistant Cost & the Build-Time Key
+
+**Superseded in versionCode 18 (2026-12-06):** there is no build-time key any more. Free-form chat
+runs on Gemini Nano on the phone (cost $0, no network) where AICore offers it, and on OpenRouter
+only with the user's own key; otherwise the app says AI answers aren't available on that phone. The
+daily cap is gone with the shared key. The shared key itself was found dead on 2026-12-06
+(OpenRouter: 401 "User not found"), so AI chat in versionCode 17 already fails for everyone without
+their own key — the "isn't available right now" message. Once versionCode 18 is in Production,
+delete the old key in the OpenRouter dashboard if it still exists. What follows is the history.
 
 *(Rewritten 2026-10-05. This section used to say free-form chat ran only on a user-supplied key
 and that the build-time key was empty — neither matches how the app is built and described now.)*

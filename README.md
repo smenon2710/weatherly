@@ -24,9 +24,10 @@ in-app donation link supports the developer if you'd like to.
 - Automatic location via FusedLocationProvider + on-device reverse geocoding
 - Pull-to-refresh, plus quiet auto-refresh on resume and every 30 minutes
 - Offline-first: the last successful forecast is cached so the app never opens to a blank screen
-- Built-in AI weather assistant (OpenRouter) that answers practical questions
-  like "can I jog this evening?" using your actual forecast as context
-- Settings screen: light/dark/system theme, units, and on-device OpenRouter key/model management
+- Built-in AI weather assistant that answers practical questions like "can I jog
+  this evening?" using your actual forecast — on-device (Gemini Nano) on phones that
+  have it, so nothing you type leaves the phone; optional own OpenRouter key elsewhere
+- Settings screen: light/dark/system theme, units, and an optional OpenRouter key/model of your own
 - Material 3 UI with full light/dark theme support and Compose previews
 - No weather API key, no credit card, no usage worries for personal use
 
@@ -38,23 +39,22 @@ That's it — there is no key to configure. Open-Meteo requires no authenticatio
 for non-commercial use.
 
 ## AI weather assistant
-The chat icon (top-right of the weather screen) opens an assistant. The quick
-suggestion chips (umbrella, jacket, walk/jog, driving, hiking, what to wear) are
-answered instantly on-device from the current forecast — no key, no network. For
-free-form typed questions it uses **OpenRouter**. A build can ship with a
-developer key (below), and a user can also enter their own key and model in
-Settings, which takes precedence. To build with a key:
+The chat icon (top-right of the weather screen) opens an assistant. It needs no
+API key and no paid service:
 
-1. Create a free key at https://openrouter.ai/keys.
-2. Add it to `local.properties` (never committed): `OPENROUTER_API_KEY=...`
-3. Optionally set `OPENROUTER_MODEL` there too (default: a free Gemma route).
-   Free model IDs rotate — see https://openrouter.ai/models (filter: Free).
+1. The quick suggestion chips (umbrella, jacket, walk/jog, driving, hiking, what
+   to wear), and typed questions that mean the same thing, are answered instantly
+   on-device from the current forecast by a rule-based advisor.
+2. Other typed questions go to **Gemini Nano**, the AI model built into many
+   recent Android phones (Pixel 9 and later, recent Samsung Galaxy flagships and
+   others), through Android's AICore service and ML Kit's Prompt API. It runs on
+   the phone: nothing typed leaves the device, and it works offline.
+3. On phones without on-device AI, a user can enter their own **OpenRouter** key
+   (and model) in Settings to get AI answers. The app contains no key of its own.
+   `OPENROUTER_MODEL` in `local.properties` sets the default model for those users.
+4. Otherwise typed questions get a short note, and the chips keep working.
 
-Both values are read at build time via `BuildConfig`. If no key is set at build
-time or in Settings, the suggestion chips still work; only typed questions are
-disabled. A build-time key is embedded in the APK and can be extracted, so give
-it a spending limit on the OpenRouter side — the in-app daily cap and model
-lock only restrain the app itself.
+Every AI reply is labelled "On-device AI" or "OpenRouter" under the bubble.
 
 ## Data source & attribution
 Weather data is provided by Open-Meteo (https://open-meteo.com) under the
@@ -74,9 +74,9 @@ app/src/main/java/com/example/weatherly/
 ├─ data/
 │  ├─ model/        # Open-Meteo models, WeatherData domain model, chat models, NWS alert + tide models
 │  ├─ remote/       # Retrofit interfaces (OpenMeteo, OpenRouter, NWS, NOAA tides) + network module
-│  ├─ repository/   # WeatherRepository, ChatRepository (weather-aware prompts), AlertTracker
+│  ├─ repository/   # WeatherRepository, ChatRepository (weather-aware prompts), OnDeviceChat (Gemini Nano), AlertTracker
 │  ├─ advice/       # WeatherAdvisor (local rule-based advice) and ForecastBriefing (the forecast sheet's text)
-│  └─ prefs/        # unit/place selection, on-device OpenRouter key/model, forecast cache
+│  └─ prefs/        # unit/place selection, optional OpenRouter key/model, forecast cache
 ├─ location/        # FusedLocationProvider wrapper
 ├─ notifications/   # WorkManager background check + alert/status notifications
 ├─ ui/

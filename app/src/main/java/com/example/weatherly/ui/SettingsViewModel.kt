@@ -20,23 +20,6 @@ class SettingsViewModel(app: Application) : AndroidViewModel(app) {
 
     private val prefs = PreferencesStore(app)
 
-    /**
-     * Whether an OpenRouter key is currently configured. The key's actual value is
-     * never exposed here — it belongs to the developer/user who entered it, and a
-     * settings field that echoed it back in plaintext (even masked-with-reveal)
-     * would let anyone with the phone unlocked read and copy it out.
-     */
-    private val _hasOpenRouterKey =
-        MutableStateFlow(prefs.hasOpenRouterKey(BuildConfig.OPENROUTER_API_KEY))
-    val hasOpenRouterKey: StateFlow<Boolean> = _hasOpenRouterKey.asStateFlow()
-
-    /**
-     * True only when the user has entered their own key on this device — distinct from
-     * [hasOpenRouterKey], which is also true on the developer's build-time fallback key.
-     * Gates the model-override field in Settings: a model override must never take effect while
-     * calls are still billing against the shared key. See
-     * [PreferencesStore.getEffectiveOpenRouterModel] for the actual enforcement.
-     */
     private val _hasOwnOpenRouterKey = MutableStateFlow(prefs.hasOwnOpenRouterKey())
     val hasOwnOpenRouterKey: StateFlow<Boolean> = _hasOwnOpenRouterKey.asStateFlow()
 
@@ -46,13 +29,11 @@ class SettingsViewModel(app: Application) : AndroidViewModel(app) {
 
     fun saveOpenRouterKey(key: String) {
         prefs.setOpenRouterKey(key)
-        _hasOpenRouterKey.value = prefs.hasOpenRouterKey(BuildConfig.OPENROUTER_API_KEY)
         _hasOwnOpenRouterKey.value = prefs.hasOwnOpenRouterKey()
     }
 
     fun removeOpenRouterKey() {
         prefs.setOpenRouterKey("")
-        _hasOpenRouterKey.value = prefs.hasOpenRouterKey(BuildConfig.OPENROUTER_API_KEY)
         _hasOwnOpenRouterKey.value = prefs.hasOwnOpenRouterKey()
     }
 

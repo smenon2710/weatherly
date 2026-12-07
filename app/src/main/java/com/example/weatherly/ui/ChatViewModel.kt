@@ -6,43 +6,61 @@ import androidx.lifecycle.viewModelScope
 import com.example.weatherly.BuildConfig
 import com.example.weatherly.data.advice.AdviceIntent
 import com.example.weatherly.data.advice.WeatherAdvisor
+import com.example.weatherly.data.model.AnswerSource
 import com.example.weatherly.data.model.ChatMessage
 import com.example.weatherly.data.model.ChatRole
 import com.example.weatherly.data.model.UnitSystem
 import com.example.weatherly.data.model.WeatherData
 import com.example.weatherly.data.prefs.PreferencesStore
+import com.example.weatherly.data.repository.AiAvailability
 import com.example.weatherly.data.repository.ChatRepository
+import com.example.weatherly.data.repository.OnDeviceChat
+import com.example.weatherly.data.repository.chooseAvailability
+import com.example.weatherly.data.repository.isRateLimitCode
+import com.google.mlkit.genai.common.FeatureStatus
+import com.google.mlkit.genai.common.GenAiException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 
+/**
+ * Chat answers come from, in order:
+ * 1. the built-in quick answers ([WeatherAdvisor]) when the question matches one;
+ * 2. Gemini Nano on the phone itself ([OnDeviceChat]) where the phone has it;
+ * 3. OpenRouter, only with the user's own key from Settings;
+ * 4. otherwise a short note that AI answers aren't available on this phone.
+ * There is no built-in OpenRouter key: the app doesn't depend on any paid AI service.
+ */
 class ChatViewModel(app: Application) : AndroidViewModel(app) {
 
     companion object {
-        // A generous default, not a strict cost control — this app's own usage pattern is short,
-        // infrequent sessions (see IMPROVEMENTS.md's AI Assistant strategic note), and the LLM's
-        // real job is occasional multi-day/synthesis questions, not constant chatting. Chosen as
-        // a real safety net against runaway cost on the shared build-time key without ever
-        // realistically bothering a normal user's actual usage. Adjust if real usage shows
-        // otherwise.
-        private const val LLM_DAILY_CAP = 20
-        private const val CAP_REACHED_MESSAGE =
-            "You've reached today's limit for AI-powered answers — it resets tomorrow. I can " +
-                "still help right now with quick questions like umbrella, jacket, driving, " +
-                "hiking, walking, or what to wear, either typed or from the suggestions below."
+        private const val NO_AI_MESSAGE =
+            "AI answers aren't available on this phone — they need on-device AI (on newer " +
+                "phones) or your own OpenRouter key in Settings. I can still help with umbrella, " +
+                "jacket, driving, hiking, walking, or what to wear, typed or from the suggestions below."
+        private const val PREPARING_MESSAGE =
+            "On-device AI is still being set up on this phone — try again in a few minutes. " +
+                "Meanwhile I can help with umbrella, jacket, driving, hiking, walking, or what to wear."
         private const val OFF_TOPIC_MESSAGE =
             "I'm SkySpeak's weather assistant, so I can't help with that — but ask me anything " +
                 "about the forecast, or try umbrella, jacket, driving, hiking, walking, or what " +
                 "to wear below."
+        private const val ON_DEVICE_BUSY_MESSAGE =
+            "On-device AI is busy right now — try again in a minute. The quick questions below still work."
+        private const val ON_DEVICE_FAILED_MESSAGE =
+            "On-device AI couldn't answer that just now. Try again, or use the quick questions below."
     }
 
     private val repository = ChatRepository()
+    private val onDevice = OnDeviceChat()
     private val prefs = PreferencesStore(app)
 
-    private val apiKey: String get() = prefs.getOpenRouterKey(BuildConfig.OPENROUTER_API_KEY)
+    /** The user's own key from Settings; empty when none. Never a built-in key. */
+    private val ownKey: String get() = prefs.getOpenRouterKey("")
     private val model: String get() = prefs.getEffectiveOpenRouterModel(BuildConfig.OPENROUTER_MODEL)
 
     private val _messages = MutableStateFlow<List<ChatMessage>>(emptyList())
@@ -55,42 +73,40 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
     private val _streamingText = MutableStateFlow("")
     val streamingText: StateFlow<String> = _streamingText.asStateFlow()
 
+    private val _availability = MutableStateFlow(AiAvailability.CHECKING)
+    val availability: StateFlow<AiAvailability> = _availability.asStateFlow()
+
     private var activeStreamJob: Job? = null
 
-    val hasKey: Boolean get() = apiKey.isNotBlank()
+    init {
+        viewModelScope.launch { refreshAvailability(startDownload = true) }
+    }
+
+    /** Re-checked on every send too, since the user may add or remove a key in Settings and the
+     * system may finish fetching Nano while the chat is open. */
+    private suspend fun refreshAvailability(startDownload: Boolean = false): AiAvailability {
+        val status = onDevice.status()
+        val result = chooseAvailability(status, hasOwnKey = ownKey.isNotBlank())
+        _availability.value = result
+        if (startDownload && status == FeatureStatus.DOWNLOADABLE) {
+            viewModelScope.launch { if (onDevice.download()) refreshAvailability() }
+        }
+        return result
+    }
 
     fun send(text: String, weather: WeatherData?, units: UnitSystem) {
         val prompt = text.trim()
         if (prompt.isEmpty() || _sending.value) return
 
-        // Local-first routing: a typed question that means the same thing as one of the six
-        // quick-suggestion chips (e.g. "should I bring an umbrella?") gets the identical free,
-        // zero-latency local answer the chip gives, instead of always paying for an LLM call —
-        // see WeatherAdvisor.matchIntent's doc comment for the matching heuristic. Falls through
-        // to the real LLM call below only when nothing matches.
+        // Built-in answers first: a typed question that means the same as a quick-suggestion
+        // chip gets the chip's instant answer. See WeatherAdvisor.matchIntent.
         val intent = WeatherAdvisor.matchIntent(prompt)
         if (intent != null) {
             sendLocal(intent, prompt, weather, units)
             return
         }
-
-        // Obviously off-topic messages (general trivia, coding help, translation, etc.) never
-        // reach the LLM at all — the system prompt's topic-scope rule would decline these anyway,
-        // but only after spending a real, billed OpenRouter call to do it. See
-        // WeatherAdvisor.isObviouslyOffTopic's doc comment for why this is a denylist, not an
-        // allowlist (a genuinely ambiguous message still reaches the LLM as before).
         if (WeatherAdvisor.isObviouslyOffTopic(prompt)) {
             addLocalExchange(prompt, OFF_TOPIC_MESSAGE)
-            return
-        }
-
-        // Daily usage cap — protects the developer's own shared build-time key from runaway
-        // cost; never applies once the user has entered their own key in Settings, since there's
-        // no shared-cost risk there. Redirects to the local rule engine instead of erroring out —
-        // the user can still get a real answer for the six everyday questions, just not open-ended
-        // LLM synthesis, until the cap resets tomorrow.
-        if (!prefs.hasOwnOpenRouterKey() && prefs.getLlmUsageCountToday() >= LLM_DAILY_CAP) {
-            addLocalExchange(prompt, CAP_REACHED_MESSAGE)
             return
         }
 
@@ -100,27 +116,37 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
 
         activeStreamJob = viewModelScope.launch {
             try {
-                repository.askStreaming(
-                    history = _messages.value,
-                    weather = weather,
-                    units = units,
-                    apiKey = apiKey,
-                    model = model,
-                    ownKey = prefs.hasOwnOpenRouterKey()
-                ).collect { chunk -> _streamingText.value += chunk }
-
-                val full = _streamingText.value
-                if (full.isNotBlank()) {
-                    _messages.value = _messages.value + ChatMessage(ChatRole.ASSISTANT, full)
-                    // Only a completed exchange counts against the cap — a failed/errored call
-                    // (network issue, invalid key, rate limit) shouldn't cost the user anything.
-                    if (!prefs.hasOwnOpenRouterKey()) prefs.incrementLlmUsageToday()
+                val history = _messages.value
+                val system = repository.systemPrompt(weather, units)
+                when (refreshAvailability()) {
+                    AiAvailability.ON_DEVICE -> {
+                        val failure = runCatching { stream(onDevice.stream(system, history)) }
+                            .exceptionOrNull()
+                            ?.also { if (it is CancellationException) throw it }
+                        when {
+                            failure == null -> finish(AnswerSource.ON_DEVICE)
+                            // Nano failed before saying anything: use the user's own key if there
+                            // is one, otherwise say so.
+                            _streamingText.value.isEmpty() && ownKey.isNotBlank() -> {
+                                stream(openRouter(history, weather, units))
+                                finish(AnswerSource.OPENROUTER)
+                            }
+                            _streamingText.value.isNotEmpty() -> finish(AnswerSource.ON_DEVICE)
+                            isRateLimited(failure) -> addError(ON_DEVICE_BUSY_MESSAGE)
+                            else -> addError(ON_DEVICE_FAILED_MESSAGE)
+                        }
+                    }
+                    AiAvailability.OWN_KEY -> {
+                        stream(openRouter(history, weather, units))
+                        finish(AnswerSource.OPENROUTER)
+                    }
+                    AiAvailability.PREPARING -> addReply(PREPARING_MESSAGE)
+                    AiAvailability.NONE, AiAvailability.CHECKING -> addReply(NO_AI_MESSAGE)
                 }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                _messages.value = _messages.value +
-                    ChatMessage(ChatRole.ASSISTANT, e.message ?: "Something went wrong.", isError = true)
+                addError(e.message ?: "Something went wrong.")
             } finally {
                 _streamingText.value = ""
                 _sending.value = false
@@ -128,12 +154,37 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    private fun isRateLimited(e: Throwable): Boolean = e is GenAiException && isRateLimitCode(e.errorCode)
+
+    private fun openRouter(history: List<ChatMessage>, weather: WeatherData?, units: UnitSystem) =
+        repository.askStreaming(
+            history = history, weather = weather, units = units,
+            apiKey = ownKey, model = model, ownKey = true
+        )
+
+    private suspend fun stream(chunks: Flow<String>) {
+        chunks.collect { _streamingText.value += it }
+    }
+
+    private fun finish(source: AnswerSource) {
+        val full = _streamingText.value.trim()
+        if (full.isNotEmpty()) {
+            _messages.value = _messages.value + ChatMessage(ChatRole.ASSISTANT, full, source = source)
+        }
+    }
+
+    private fun addReply(text: String) {
+        _messages.value = _messages.value + ChatMessage(ChatRole.ASSISTANT, text)
+    }
+
+    private fun addError(text: String) {
+        _messages.value = _messages.value + ChatMessage(ChatRole.ASSISTANT, text, isError = true)
+    }
+
     /**
      * Answers [question] via [WeatherAdvisor] instead of the LLM — shared by the quick-suggestion
      * chips (which already know their [AdviceIntent]) and [send]'s local-first routing (which
-     * infers it from typed text). Centralizing the "no weather loaded yet" fallback here means
-     * both entry points give the identical message instead of the chip's own copy in
-     * `ChatScreen.kt` risking drift from this one.
+     * infers it from typed text).
      */
     fun sendLocal(intent: AdviceIntent, question: String, weather: WeatherData?, units: UnitSystem) {
         val reply = weather?.let { WeatherAdvisor.advise(intent, it, units) }
@@ -152,9 +203,7 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
 
         activeStreamJob = viewModelScope.launch {
             try {
-                repository.simulateStreaming(answer)
-                    .collect { chunk -> _streamingText.value += chunk }
-
+                stream(repository.simulateStreaming(answer))
                 val full = _streamingText.value
                 if (full.isNotBlank()) {
                     _messages.value = _messages.value + ChatMessage(ChatRole.ASSISTANT, full)
@@ -174,5 +223,9 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
         _messages.value = emptyList()
         _streamingText.value = ""
         _sending.value = false
+    }
+
+    override fun onCleared() {
+        onDevice.close()
     }
 }

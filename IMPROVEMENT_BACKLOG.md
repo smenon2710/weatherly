@@ -32,6 +32,7 @@ priority (the in-app disclosure fix in section 2 also belongs in this release):
 | R6 | **Device clock used for a remote city.** The sun dot, the dawn/dusk sky tint and the golden-hour motes use the phone's time against the viewed city's sunrise/sunset. | `WeatherComponents.kt:1115`; `ConditionColors.kt:38`; `WeatherBackground.kt:84` | Take "now" from `WeatherData.timezone`. |
 | A2 | **The widget can show a browsed city as if it were the device's location** (2026-10-27, from `USER_ADOPTION_SUGGESTIONS.md`). `ForecastCache` holds one forecast, written by the app for whatever place is being viewed; the widget renders it first and keeps it if its own location fetch fails. The widget's fresh results are never persisted. Separately, the app's "Showing data from Xm ago" label doesn't keep ageing on screen, and a memory-cache hit is saved with the current time as if newly fetched. | `ForecastCache.kt`; `provideGlance()`, `WeatherWidget.kt:182`; `WeatherViewModel.load()` | A second cache slot for the device's location, read and written by the widget; keep the original fetch time. |
 | A10 | **Settings option pills have no selected/toggle semantics** (2026-10-27, from `USER_ADOPTION_SUGGESTIONS.md`). Selection is shown by colour only, so TalkBack can't tell which unit or theme is chosen. Small. | `OptionPill`, `SettingsScreen.kt:614` | `Modifier.selectable(selected, role = Role.RadioButton)` (or `toggleable` for on/off pills). |
+| C1 | **On-device chat follow-ups** (2026-12-06; the Nano-first chat itself is done, see `IMPROVEMENTS.md`). (a) Only the ON_DEVICE path has run on a real phone — the NONE (no Nano, no key), PREPARING (Nano downloading) and OWN_KEY paths are unit-tested for the choice, not seen on a screen; the emulator gives NONE. (b) Alert times in the chat data use NWS `effective` (when the product was issued), so a Wind Advisory issued at 6:35 PM for tomorrow 9 AM reads "from 6:35 PM"; NWS's `onset` is the hazard start. (c) Nano still sometimes quotes the current-hour rain chance as the whole evening's. (d) The chat header strip shows the next-6-hours rain chance (100%) while the weather screen's Today row shows 81% — both correct, but unlabelled. | `ChatViewModel`; `WeatherRepository.mapAlerts()`; `ChatScreen.kt:194` `WeatherContextStrip` | (a) Check NONE on the emulator before release. (b) Map `onset` and prefer it in the chat brief. (d) Label the strip "next 6 h". |
 | R5 | **Background animation probably gets choppy with uptime.** The frame clock is converted to `Float`, which loses millisecond precision as it grows — about 16 ms steps after 37 hours awake, 64 ms after 150. From arithmetic, not observed. | `wrap01()`, `WeatherBackground.kt:372`, and each `timeMs / 1000f` | Record the first frame time and animate on the difference. |
 
 **Test still to add:** old cached JSON without newer fields still deserializes (`ForecastCache`
@@ -48,7 +49,6 @@ they are meant to say the same thing. The page corrections made for versionCode 
 | Problem | Where | Fix |
 |---|---|---|
 | Reverse geocoding isn't disclosed (2026-10-12). When no place name is supplied, coordinates go to Android's `Geocoder`, which is Google-backed on most phones — in the app, the background worker and the widget. The in-app disclosure says location is sent "only to Open-Meteo and the U.S. National Weather Service", and the privacy page lists the same two. Whether a platform service counts as a recipient is a judgement call; the word "only" is the weak point. | `reverseGeocode()`, `WeatherRepository.kt:807`; `BACKGROUND_LOCATION_DISCLOSURE`, `SettingsScreen.kt:594`; `docs/privacy.html` | Mention the device's geocoding service in all three, or drop reverse geocoding from the background path (the worker only needs a name for the status notification). **Page fixed 2026-10-27.** **Still open:** the in-app `BACKGROUND_LOCATION_DISCLOSURE` and the Play Console declaration still say "only to Open-Meteo and the U.S. National Weather Service" — needs versionCode 18 (17 is already uploaded); recommended fix is dropping the background name lookup so that wording becomes true. |
-| The shared OpenRouter key ships inside the APK; in-app limits don't stop someone who extracts it. Currently limited only by a $2 credit cap on OpenRouter's side. | build config | Accept as is, or move calls behind a small proxy — needs a decision (see section 6). |
 
 ---
 
@@ -79,9 +79,14 @@ No code needed unless a check turns something up.
 - **V5 — "Optimised resource shrinking isn't enabled"** is still flagged despite
   `optimization { enable = true }`. Experiment: remove the legacy `isShrinkResources` line, confirm
   the build output changes, upload and re-check.
-- **Pixel 9 Pro and the Play Store build.** The phone runs the release-signed versionCode 17
-  sideload (`7720e0f`), the same signed code as Production since 2026-10-29, so the Play Store
-  treats it as up to date. A Play Store reinstall is optional.
+- **Pixel 9 Pro and the Play Store build.** Since 2026-10-29 the phone runs the Play Store install
+  of versionCode 17, signed with Play's app-signing key, so no locally built APK installs over it
+  (see `CLAUDE.md`'s "Test device vs. Production"). Debug builds now use the `.debug` app id and
+  install beside it.
+- **Shared OpenRouter key (versionCode 18).** It was found dead on 2026-12-06 (401 "User not
+  found"), so AI chat in versionCode 17 fails for everyone without their own key until 18 ships.
+  After 18 is in Production: update the Data safety "User queries" answer (see
+  `PLAYSTORE_LAUNCH.md` section 4) and delete the old key in the OpenRouter dashboard if it exists.
 
 ---
 
@@ -116,10 +121,10 @@ data" paragraph was corrected 2026-10-28. Nothing open.
 
 | Question | What's known | Next step |
 |---|---|---|
-| Keep, scale back or expand AI chat? | "Isn't used much" can't be confirmed — the app has no analytics by design. Removing free-form chat touches the SkySpeak name. | Decide whether an on-device-only usage counter is acceptable, or decide on judgment. Voice input stays shelved until this is settled. |
+| Keep, scale back or expand AI chat? | "Isn't used much" can't be confirmed — the app has no analytics by design. Removing free-form chat touches the SkySpeak name. Since versionCode 18 chat costs nothing to run (Gemini Nano on the phone, or the user's own key), so cost no longer argues for removing it; but only recent flagships have Nano, so most users get the quick answers only. | Decide on judgment. Voice input stays shelved until this is settled. |
+| Kotlin 2.4 upgrade | ML Kit `genai-prompt` beta5 and later are compiled with Kotlin 2.4; the project is on 2.2.10, so chat is pinned to beta4, which pulls kotlin-stdlib 2.3.21. | Upgrade Kotlin (and Compose compiler/KSP to match) in its own change, then move to the newest `genai-prompt`. |
 | AI forecasting (WeatherNext 2 via Open-Meteo's Ensemble API) | Available on the free tier, including a pre-computed ensemble mean. No published comparison against the `best_match` model the app uses now. | Half-day spike: compare ensemble mean with `best_match` for a few real locations. |
 | Paid data and monetization | Minute-level "rain in 15 minutes" alerts, a second forecast provider and the premium-widget subscription all need a paid source, and a paid app loses Open-Meteo's free non-commercial tier. Raised separately in three documents. | One decision: does the app stay free on Open-Meteo? If yes, close all three. |
-| Shared OpenRouter key in the APK | See section 2. | Accept the $2 cap, or build a proxy. |
 | True blur for cards (`RenderEffect`, API 31+) | Alpha-only translucent cards were tried and reverted. Real blur is untested and needs a fallback for API 26–30. | Short on-device spike, or shelve. |
 | AGSL mesh-gradient background | Needs API 33+ with a fallback below. | Prototype only if the blur spike goes ahead. |
 | Tilt-responsive particles | Shelved 2026-09-04, not rejected. | None until picked up. |

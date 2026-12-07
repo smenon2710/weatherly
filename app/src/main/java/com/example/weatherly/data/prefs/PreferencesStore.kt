@@ -61,8 +61,8 @@ class PreferencesStore(context: Context) {
         }.apply()
     }
 
-    // --- AI chat (OpenRouter) ---------------------------------------------
-    /** Returns a user-entered key, falling back to the build-time key. */
+    // --- AI chat (OpenRouter, optional) --------------------------------------
+    /** Returns the user's own key, or [buildDefault] (callers pass "") when none is saved. */
     fun getOpenRouterKey(buildDefault: String): String =
         secrets.getString(KEY_OR_KEY, null)?.takeIf { it.isNotBlank() } ?: buildDefault
 
@@ -72,44 +72,17 @@ class PreferencesStore(context: Context) {
         }.apply()
     }
 
-    /** Whether an effective key is configured, without exposing its value to callers. */
-    fun hasOpenRouterKey(buildDefault: String): Boolean =
-        getOpenRouterKey(buildDefault).isNotBlank()
-
-    /** True only when the user has entered their own key in Settings — distinct from
-     * [hasOpenRouterKey], which also returns true for the build-time fallback. Gates the daily
-     * LLM usage cap below: the cap protects the developer's own shared build-time key from
-     * runaway cost, so it must never apply once a user is paying for their own key. */
+    /** True when the user has entered their own key in Settings. There is no built-in key: chat
+     * uses on-device AI, and OpenRouter only with this key. */
     fun hasOwnOpenRouterKey(): Boolean =
         secrets.getString(KEY_OR_KEY, null)?.isNotBlank() == true
-
-    /** Count of chat messages actually routed to the LLM today (never chip taps or local-intent
-     * matches, which cost nothing) — resets automatically once the stored date is no longer
-     * today, rather than needing an explicit midnight reset job. */
-    fun getLlmUsageCountToday(): Int =
-        if (prefs.getString(KEY_LLM_USAGE_DATE, null) == todayKey()) prefs.getInt(KEY_LLM_USAGE_COUNT, 0) else 0
-
-    fun incrementLlmUsageToday() {
-        prefs.edit()
-            .putString(KEY_LLM_USAGE_DATE, todayKey())
-            .putInt(KEY_LLM_USAGE_COUNT, getLlmUsageCountToday() + 1)
-            .apply()
-    }
-
-    private fun todayKey(): String =
-        java.text.SimpleDateFormat("yyyy-MM-dd", Locale.US).format(java.util.Date())
 
     fun getOpenRouterModel(buildDefault: String): String =
         prefs.getString(KEY_OR_MODEL, null)?.takeIf { it.isNotBlank() } ?: buildDefault
 
-    /** The model actually used for an LLM call — distinct from [getOpenRouterModel], which just
-     * reads back whatever is stored (used by the Settings screen to populate the input field).
-     * A stored model override only takes effect once the user has also entered their own
-     * OpenRouter key ([hasOwnOpenRouterKey]): without this gate, a user on the developer's shared
-     * build-time key could redirect calls to a paid or "auto"-routed model — the key stays
-     * invisible to them, but every call still bills against it. Same protection principle as the
-     * daily usage cap, enforced here instead so it can't be bypassed by any caller that forgets
-     * to check [hasOwnOpenRouterKey] itself. */
+    /** The model actually used for an OpenRouter call — distinct from [getOpenRouterModel],
+     * which reads back whatever is stored for the Settings field. A stored override only counts
+     * while the user's own key is saved ([hasOwnOpenRouterKey]); otherwise the default. */
     fun getEffectiveOpenRouterModel(buildDefault: String): String =
         if (hasOwnOpenRouterKey()) getOpenRouterModel(buildDefault) else buildDefault
 
@@ -241,7 +214,5 @@ class PreferencesStore(context: Context) {
         private const val KEY_BATTERY_PROMPT_ANSWERED = "battery_prompt_answered"
         private const val KEY_WIDGET_TRANSPARENT = "widget_transparent"
         private const val KEY_HAPTICS_ENABLED = "haptics_enabled"
-        private const val KEY_LLM_USAGE_DATE = "llm_usage_date"
-        private const val KEY_LLM_USAGE_COUNT = "llm_usage_count"
     }
 }

@@ -7,14 +7,14 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose")
 }
 
-// Read optional AI settings from local.properties (never committed to git).
-// Both are optional — if the key is blank the app will prompt for it at runtime
-// in the AI chat screen and store it on-device.
+// Signing passwords and an optional default OpenRouter model come from local.properties (never
+// committed). There is deliberately no OpenRouter key here: chat uses on-device Gemini Nano, and
+// OpenRouter only with a key the user enters in Settings — so no API key ships inside the APK.
 val localProps = Properties().apply {
     val f = rootProject.file("local.properties")
     if (f.exists()) FileInputStream(f).use { load(it) }
 }
-val openRouterApiKey: String = localProps.getProperty("OPENROUTER_API_KEY", "")
+// Default model for users who enter their own OpenRouter key.
 val openRouterModel: String =
     localProps.getProperty("OPENROUTER_MODEL", "google/gemma-4-26b-a4b-it:free")
 
@@ -29,8 +29,7 @@ android {
         versionCode = 17
         versionName = "1.0.16"
 
-        // Surfaced to code via BuildConfig.OPENROUTER_API_KEY / OPENROUTER_MODEL.
-        buildConfigField("String", "OPENROUTER_API_KEY", "\"$openRouterApiKey\"")
+        // Surfaced to code via BuildConfig.OPENROUTER_MODEL.
         buildConfigField("String", "OPENROUTER_MODEL", "\"$openRouterModel\"")
     }
 
@@ -46,6 +45,12 @@ android {
     }
 
     buildTypes {
+        // Own app id for debug builds so they install alongside the Play Store copy on a test phone
+        // instead of failing on its signing key (see CLAUDE.md "Test device vs. Production").
+        debug {
+            applicationIdSuffix = ".debug"
+            versionNameSuffix = "-debug"
+        }
         release {
             signingConfig = signingConfigs.getByName("release")
             isMinifyEnabled = true
@@ -130,4 +135,8 @@ dependencies {
     // Background weather-alert notifications (see notifications/WeatherAlertWorker.kt) —
     // periodic work survives process death/reboot without a BOOT_COMPLETED receiver of our own.
     implementation("androidx.work:work-runtime-ktx:2.10.0")
+
+    // On-device Gemini Nano for AI chat, through ML Kit's Prompt API (data/repository/OnDeviceChat.kt).
+    // beta4, not beta5: beta5 is compiled with Kotlin 2.4 and this project is on 2.2.10.
+    implementation("com.google.mlkit:genai-prompt:1.0.0-beta4")
 }

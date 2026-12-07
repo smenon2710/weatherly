@@ -30,7 +30,7 @@
 <body>
 
 <h1>Privacy Policy — SkySpeak</h1>
-<p class="updated">Last updated: November 3, 2026</p>
+<p class="updated">Last updated: December 6, 2026</p>
 
 <p>
   SkySpeak: Premium Weather Chat ("SkySpeak", "the app") is a weather application
@@ -61,7 +61,7 @@
   <tr>
     <td>Chat messages you type to the AI assistant</td>
     <td>To answer your question using an AI model</td>
-    <td>Yes, when the question goes to the AI model — sent to OpenRouter with your current forecast and the place name. Quick-suggestion answers and simple everyday questions are answered on your phone and are not sent (see below)</td>
+    <td>From version 1.0.17, no — on phones with on-device AI, the AI model runs on your phone and nothing you type leaves it. Only if you enter your own OpenRouter key in Settings (on phones without on-device AI) is the question sent to OpenRouter, with your current forecast and the place name. Version 1.0.16 and earlier send AI questions to OpenRouter. Quick-suggestion answers and simple everyday questions are always answered on your phone (see below)</td>
   </tr>
   <tr>
     <td>Unit preference, saved places, forecast cache</td>
@@ -149,15 +149,18 @@
   </li>
   <li>
     <strong><a href="https://openrouter.ai" target="_blank" rel="noopener">OpenRouter</a></strong>
-    — powers the AI chat. The app from Google Play includes a built-in key, so the
-    chat works without you entering one; you can also enter your own OpenRouter key in
-    Settings. When a question goes to the AI model, the text you type, your recent
-    messages in that conversation, and your current forecast (including the place name)
-    are sent to OpenRouter and forwarded to the underlying AI model to generate a
-    response. The quick-suggestion buttons and simple everyday questions (umbrella,
-    jacket, what to wear, walking, driving, hiking) are answered on your phone and
-    are not sent. If you never use the chat, nothing is sent to OpenRouter. See
-    <a href="https://openrouter.ai/privacy" target="_blank" rel="noopener">OpenRouter's privacy policy</a>.
+    — optional, only if you enter your own OpenRouter key in Settings. From version
+    1.0.17 the AI chat uses the AI model built into your phone (Google's Gemini Nano,
+    on phones that have it), which runs entirely on the device: your questions are not
+    sent anywhere. On a phone without it, AI answers are available only if you enter
+    your own OpenRouter key; then the text you type, your recent messages in that
+    conversation, and your current forecast (including the place name) are sent to
+    OpenRouter and forwarded to the AI model you chose to generate a response. The app
+    contains no OpenRouter key of its own. Version 1.0.16 and earlier included a
+    built-in key and sent AI chat questions to OpenRouter the same way. The
+    quick-suggestion buttons and simple everyday questions (umbrella, jacket, what to
+    wear, walking, driving, hiking) are always answered on your phone and are not sent.
+    See <a href="https://openrouter.ai/privacy" target="_blank" rel="noopener">OpenRouter's privacy policy</a>.
   </li>
 </ul>
 <p>
@@ -171,7 +174,7 @@
   <li>Your selected unit system (metric/imperial) and saved locations</li>
   <li>The most recent successful forecast, cached so the app opens instantly offline</li>
   <li>Your OpenRouter API key, if you choose to enter one in Settings (only ever sent to OpenRouter itself, when a chat question goes to the AI model)</li>
-  <li>A count of today's AI chat requests (for the daily limit on the built-in key) and the list of weather alerts last seen (so the app can tell you when one ends)</li>
+  <li>The list of weather alerts last seen (so the app can tell you when one ends); version 1.0.16 and earlier also kept a count of today's AI chat requests, for the daily limit on its built-in key</li>
 </ul>
 <p>
   Uninstalling the app removes all of this data from your phone. If Android

@@ -70,7 +70,9 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.weatherly.util.precipWord
 import com.example.weatherly.data.advice.AdviceIntent
+import com.example.weatherly.data.model.AnswerSource
 import com.example.weatherly.data.model.ChatMessage
+import com.example.weatherly.data.repository.AiAvailability
 import com.example.weatherly.data.model.ChatRole
 import com.example.weatherly.data.model.UnitSystem
 import com.example.weatherly.data.model.WeatherData
@@ -116,6 +118,7 @@ fun ChatScreen(
     val messages by chatViewModel.messages.collectAsStateWithLifecycle()
     val sending by chatViewModel.sending.collectAsStateWithLifecycle()
     val streamingText by chatViewModel.streamingText.collectAsStateWithLifecycle()
+    val availability by chatViewModel.availability.collectAsStateWithLifecycle()
 
     val weather: WeatherData? = (weatherState as? WeatherUiState.Success)?.data
 
@@ -166,7 +169,7 @@ fun ChatScreen(
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 if (messages.isEmpty()) {
-                    item { EmptyState(hasKey = chatViewModel.hasKey, onQueryClick = { input = it }) }
+                    item { EmptyState(availability = availability, onQueryClick = { input = it }) }
                 }
                 itemsIndexed(messages) { _, msg -> MessageBubble(msg) }
                 if (sending) {
@@ -249,7 +252,7 @@ private fun ChatHeader(subtitle: String, onBack: () -> Unit, onNewChat: () -> Un
 }
 
 @Composable
-private fun EmptyState(hasKey: Boolean, onQueryClick: (String) -> Unit) {
+private fun EmptyState(availability: AiAvailability, onQueryClick: (String) -> Unit) {
     Column(
         modifier = Modifier.fillMaxWidth().padding(top = 32.dp),
         horizontalAlignment = Alignment.CenterHorizontally
@@ -285,10 +288,17 @@ private fun EmptyState(hasKey: Boolean, onQueryClick: (String) -> Unit) {
                 }
             }
         }
-        if (!hasKey) {
+        val note = when (availability) {
+            AiAvailability.ON_DEVICE -> "AI answers run on this phone — what you type stays on it."
+            AiAvailability.PREPARING -> "On-device AI is being set up on this phone. Quick questions work meanwhile."
+            AiAvailability.OWN_KEY -> "AI answers use your OpenRouter key."
+            AiAvailability.NONE -> "This phone has no on-device AI. Quick questions always work; add your own OpenRouter key in Settings for AI answers."
+            AiAvailability.CHECKING -> null
+        }
+        if (note != null) {
             Spacer(Modifier.height(16.dp))
             Text(
-                "Tip: add your OpenRouter key to enable AI replies.",
+                note,
                 color = TextSecondary.copy(alpha = 0.60f),
                 fontSize = 12.sp,
                 modifier = Modifier.padding(horizontal = 16.dp)
@@ -341,9 +351,9 @@ private fun MessageBubble(msg: ChatMessage) {
         bottomStart = if (isUser) 18.dp else 4.dp,
         bottomEnd = if (isUser) 4.dp else 18.dp
     )
-    Row(
+    Column(
         modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = if (isUser) Arrangement.End else Arrangement.Start
+        horizontalAlignment = if (isUser) Alignment.End else Alignment.Start
     ) {
         Text(
             text = renderChatText(msg.text),
@@ -355,6 +365,19 @@ private fun MessageBubble(msg: ChatMessage) {
                 .background(bubbleColor)
                 .padding(horizontal = 14.dp, vertical = 10.dp)
         )
+        val sourceLabel = when (msg.source) {
+            AnswerSource.ON_DEVICE -> "On-device AI"
+            AnswerSource.OPENROUTER -> "OpenRouter"
+            null -> null
+        }
+        if (sourceLabel != null) {
+            Text(
+                sourceLabel,
+                color = TextSecondary.copy(alpha = 0.7f),
+                fontSize = 11.sp,
+                modifier = Modifier.padding(start = 6.dp, top = 3.dp)
+            )
+        }
     }
 }
 

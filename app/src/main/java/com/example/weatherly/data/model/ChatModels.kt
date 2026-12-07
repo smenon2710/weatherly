@@ -5,11 +5,15 @@ import com.squareup.moshi.Json
 /** Who authored a chat turn. */
 enum class ChatRole { USER, ASSISTANT }
 
+/** Which AI produced an assistant answer; shown under the bubble. Null for built-in answers. */
+enum class AnswerSource { ON_DEVICE, OPENROUTER }
+
 /** A single message shown in the AI chat UI. */
 data class ChatMessage(
     val role: ChatRole,
     val text: String,
-    val isError: Boolean = false
+    val isError: Boolean = false,
+    val source: AnswerSource? = null
 )
 
 // --- OpenRouter (OpenAI-compatible) request/response models -----------------

@@ -1853,3 +1853,41 @@ most of the bugs above live.
 **Signed-build checks before shipping 17:** NWS unreachable with an alert tracked; an alert
 genuinely ending; metric/imperial switch; a snow forecast; background location denied;
 notifications toggled on and off.
+
+## Completed — versionCode 18: On-Device AI Chat, No Built-In Key (2026-12-06, not yet released)
+
+**Why.** The shared OpenRouter key built into versionCode 17 was found dead during a smoke test
+(OpenRouter: 401 "User not found"), so AI chat in Production answered "isn't available right now"
+for everyone without their own key. The developer asked to drop the dependence on OpenRouter.
+
+**What changed.**
+- Chat now answers, in order: built-in quick answers (`WeatherAdvisor`, unchanged) → **Gemini Nano
+  on the phone** (`data/repository/OnDeviceChat.kt`, ML Kit GenAI Prompt API
+  `com.google.mlkit:genai-prompt:1.0.0-beta4` on Android's AICore) → OpenRouter with the user's own
+  key only → a reply saying AI answers need on-device AI or the user's own key. One code path for
+  every maker: AICore reports per phone whether Nano is available, downloadable or absent.
+- `OPENROUTER_API_KEY` is no longer read into `BuildConfig`; debug and release APKs were checked to
+  contain no key. The 20-a-day usage cap and its `PreferencesStore` counter were removed with it.
+- AICore rate limits (`BUSY`, `PER_APP_BATTERY_USE_QUOTA_EXCEEDED`) get a "busy, try again in a
+  minute" reply; if Nano fails before writing anything, the user's own key is tried.
+- Chat shows which engine answered ("On-device AI" / "OpenRouter" under the bubble) and a note in
+  the empty state for each case. Settings' key text explains the key is optional.
+- The WEATHER DATA block was rewritten after Nano got days mixed up (see `CLAUDE.md`, "AI chat"):
+  "Right now:" labels, today/tomorrow on each hour, a full-named "Day by day" list, a "WEEK AT A
+  GLANCE" line, alert start times, a best-day rule, and no advisory name in the rules' example.
+- Debug builds get the `.debug` app id (install beside the Play Store copy) and a debug-only
+  `NanoSpikeActivity` that runs 10 fixed questions and writes a timing/answer report.
+- `docs/privacy.html`, `README.md`, `CLAUDE.md`, `local.properties.template` and
+  `PLAYSTORE_LAUNCH.md` updated; the privacy page says which version each statement applies to.
+
+**How it was verified.** Pixel 9 Pro (API 37, `nano-v3`), debug build, 2026-12-06: three 10-question
+spike runs against live weather — the first gave a wrong warmest day, wrong-day rain and humidity
+figures, a made-up "Winter Weather Advisory" and a rainy day for a run; after the prompt changes the
+third run had none of these. First text ~3.5 s, full answer 4–10 s. In the real chat screen the
+empty state showed the on-device note, and a typed "Which day this week will be the warmest?"
+answered correctly, labelled "On-device AI"; no crashes. Unit tests 100/100, including 19 new ones
+(`OnDeviceChatTest`: engine choice, rate-limit codes, stream merging, conversation folding;
+`ChatPromptTest`: the WEATHER DATA labels above). Debug and release (R8) builds succeed.
+
+**Not verified:** the no-Nano, downloading and own-key paths on a screen; any non-Pixel phone. Open
+follow-ups are C1 and "Kotlin 2.4 upgrade" in `IMPROVEMENT_BACKLOG.md`.

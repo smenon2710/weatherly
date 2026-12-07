@@ -521,7 +521,7 @@ fun SettingsScreen(
                     Spacer(Modifier.height(4.dp))
                     Text(
                         if (hasOwnKey) "A key is saved on this device. It can't be viewed here — enter a new one above to replace it."
-                        else "Using the app's built-in key — AI chat works without one. Add your own above to pick a different model or use your own OpenRouter account.",
+                        else "Optional. AI chat runs on this phone where it's supported, and nothing you type leaves the device. On phones without on-device AI, add your own OpenRouter key to get AI answers — your questions and the forecast are then sent to OpenRouter.",
                         color = TextSecondary,
                         fontSize = 12.sp
                     )
@@ -542,7 +542,7 @@ fun SettingsScreen(
                     if (!hasOwnKey) {
                         Spacer(Modifier.height(4.dp))
                         Text(
-                            "Add your own key above to change the model — this stays on the shared free model until then.",
+                            "Add your own key above to choose a model.",
                             color = TextSecondary,
                             fontSize = 12.sp
                         )
