@@ -2232,3 +2232,33 @@ opened) and when the app opens. The periodic schedule is untouched.
 over it — the one-time check ran 2 s after the install and the notification was back at 3 s,
 without opening the app. Tests and lint pass. Ships with the next build (versionCode 20); the
 receiver is in the new version, so the update *to* 20 already benefits.
+
+## Completed — versionCode 19 (1.0.18) Release (2026-12-07)
+
+Built from `bce3138` and verified (`PLAYSTORE_LAUNCH.md`, "versionCode 19"). The same day it went
+through all three tracks:
+
+- **Internal Testing:** uploaded with short release notes (the first draft was over Play's
+  500-character limit). The Pixel only received it once its account was on the Internal testers
+  list and opted in; installed from the Play Store at 12:46, signed with Play's key. The debug
+  build was removed from the phone. All Stage 2 checks passed on that install.
+- **Found on the Pixel after the update:** the status notification had disappeared (Android clears
+  an app's notifications on update) — fixed for versionCode 20, see "Status Notification Comes
+  Back After an Update".
+- **Closed Testing:** promoted from Internal (Console asked for the notes again); passed review the
+  same day.
+- **Production:** submitted at 100% (the user's choice over a staged rollout), with:
+  - **Data safety form** — added App info and performance → Diagnostics and Device or other IDs
+    (collected, not shared, required, Analytics). Found while preparing: the on-device AI's
+    `com.google.mlkit:genai-prompt` brings Google's `datatransport` logger, which sends Google
+    device/app details, per-installation IDs and performance figures (Google's ML Kit data
+    disclosure). The privacy policy and store text had said "no analytics".
+  - **`docs/privacy.html`** (dated 2026-12-07) — describes the ML Kit diagnostics; renamed to
+    "SkySpeak: Weather Chat".
+  - **New full store description** — chat on the phone's built-in AI or the user's own key, the
+    daylight dial, fonts, tides, the diagnostics note.
+  - The store title "SkySpeak: Weather Chat" and developer name "Scorp Labs Apps" (sent
+    2026-11-03) were found approved; `README.md` renamed.
+
+**Still to record:** Google's approval and the date 19 goes live; then delete the old shared
+OpenRouter key.

@@ -1,6 +1,6 @@
 # SkySpeak — Improvement Backlog
 
-**Compiled:** 2026-10-06, against `main` at `14af251` (versionCode 16 / 1.0.15, then in Production review — published at 100% by 2026-10-27). **Updated 2026-11-03:** versionCode 17 (1.0.16) published to Production 2026-10-29; its finished rows moved to `IMPROVEMENTS.md`. **Updated 2026-12-07:** versionCode 18 (1.0.17) built from `79ee282` and published to Internal Testing; its finished rows moved to `IMPROVEMENTS.md`, release steps in `PLAYSTORE_LAUNCH.md`.
+**Compiled:** 2026-10-06, against `main` at `14af251` (versionCode 16 / 1.0.15, then in Production review — published at 100% by 2026-10-27). **Updated 2026-11-03:** versionCode 17 (1.0.16) published to Production 2026-10-29; its finished rows moved to `IMPROVEMENTS.md`. **Updated 2026-12-07:** versionCode 18 (1.0.17) built from `79ee282` and published to Internal Testing; its finished rows moved to `IMPROVEMENTS.md`, release steps in `PLAYSTORE_LAUNCH.md`. **Updated again 2026-12-07:** versionCode 19 (1.0.18) went Internal → Closed → Production (submitted at 100%, in Google's review); C2 and the store-listing item closed.
 
 Everything still open, in one place. Pulled from `IMPROVEMENTS.md`, `NOTIFICATIONS_ROADMAP.md`,
 `PREMIUM_UX_ROADMAP.md`, `AI_ROADMAP_NEXT_VERSION.md`, `PLAYSTORE_LAUNCH.md`, a same-day review
@@ -20,16 +20,18 @@ read-through added the items marked "(2026-10-12)" below; none of them was repro
 
 ---
 
-## 1. versionCode 18 — next fixes
+## 1. versionCode 20 — next fixes
 
 versionCode 17 (1.0.16) was published to Production at full rollout on 2026-10-29 (Submission 29);
 its fixes are recorded in `IMPROVEMENTS.md`. The versionCode 18 fixes made on 2026-12-06/07 (R1b,
 R5, R6, A2, A10, C1a/b/d, the background geocoding fix, the Settings and alert-sheet layout) are
-recorded there too, as is C1(c). Still open:
+recorded there too, as is C1(c). versionCode 19 (1.0.18) shipped the chat fixes (C2) and the
+2026-12-07 additions; it was submitted to Production at 100% the same day. Already done for 20:
+the status notification comes back by itself after an update (`9d3bd20`, see `IMPROVEMENTS.md`).
+Still open:
 
 | # | Problem | Where | Fix |
 |---|---|---|---|
-| C2 | **versionCode 18 is not promoted** (2026-12-07): its chat used the wrong day for named dates, "tonight" and "tomorrow afternoon", and picked a windy advisory day as the best day out. Fixed (see `IMPROVEMENTS.md`); ships as versionCode 19 together with the user-requested additions of 2026-12-07: the font setting, the new Settings layout, the cleaner weather-screen top and the daylight dial. All 15 spike questions answered correctly on the Pixel across the 2026-12-07 runs; re-run the full set on the release build before Closed. | Release | Follow `PLAYSTORE_LAUNCH.md` "versionCode 19". Add any other issue seen in 18 here first. |
 | C1 | **On-device chat: two paths not yet seen on a screen** (2026-12-06). PREPARING (Nano downloading) and OWN_KEY are unit-tested for the choice only. C1(c) is fixed (see `IMPROVEMENTS.md`). | `ChatViewModel` | Check both before release where a phone allows it. |
 | C3 | **Umbrella answer and chat strip quote different rain chances** (seen 2026-12-07, Miami, versionCode 19 release build on the emulator; older than 19). The strip above the chat said "5% rain in 6h"; the Umbrella chip answered "only a 22% chance of rain". Both are right for what they measure — `rainChance()` takes the larger of the next 6 hours and today's remaining-hours `precipProbMax`, the strip only the next 6 hours — but side by side they look like a contradiction. | `WeatherAdvisor.rainChance()`; `ChatScreen.kt` `WeatherContextStrip` | Say which window the number covers ("22% chance of rain later today"), or quote the next-6-hours figure and mention the later chance separately. Add a test that the two never show unexplained different numbers. Target versionCode 20. |
 | — | **Not yet seen on a screen:** the "Couldn't check weather alerts right now" line (R1b) needs NWS to fail while the forecast loads; the R5 animation fix only shows after days of uptime. | — | Watch for both in testing. |
@@ -52,10 +54,6 @@ they are meant to say the same thing. The page corrections made for versionCode 
 
 No code needed unless a check turns something up.
 
-- **Store listing changes under review (2026-11-03).** Developer name Scorp#1 → Scorp Labs Apps,
-  app title → "SkySpeak: Weather Chat", new short description — see `PLAYSTORE_LAUNCH.md`'s
-  "Store Listing Content". When each is approved, record it there; once the title is approved,
-  rename the app in `README.md`'s heading and `docs/privacy.html` (opening paragraph and footer).
 - **Non-Pixel testing of notifications.** Never done; the battery-exemption prompt is a
   mitigation, not a substitute. Ask a few Closed Testing testers on Samsung/Xiaomi/OnePlus to
   confirm checks fire on a normal day.
@@ -70,24 +68,24 @@ No code needed unless a check turns something up.
     solstice with a high-altitude Southern Hemisphere site.
 - **Known gap:** granting background location directly in system Settings while on the Weather
   screen doesn't trigger an immediate check; it waits up to 30 minutes.
-- **Android Vitals:** watch crash and ANR rate for versionCode 17 (Production since 2026-10-29). Re-check
+- **Android Vitals:** watch crash and ANR rate for versionCode 19 once it is live in Production
+  (submitted at 100% on 2026-12-07, so there was no staged rollout to stop at) — halt the rollout
+  from the Production release page if 1.0.18 shows a crash or ANR spike. Re-check
   Policy → App content after rollout; `REQUEST_IGNORE_BATTERY_OPTIMIZATIONS` may still be queried.
 - **V5 — "Optimised resource shrinking isn't enabled"** is still flagged despite
   `optimization { enable = true }`. Experiment: remove the legacy `isShrinkResources` line, confirm
   the build output changes, upload and re-check.
-- **Pixel 9 Pro and the Play Store build.** Since 2026-10-29 the phone runs the Play Store install
-  of versionCode 17, signed with Play's app-signing key, so no locally built APK installs over it
+- **Pixel 9 Pro and the Play Store build.** Since 2026-12-07 the phone runs the Play Store install
+  of versionCode 19 (Internal Testing, opted in), signed with Play's app-signing key, so no locally built APK installs over it
   (see `CLAUDE.md`'s "Test device vs. Production"). Debug builds now use the `.debug` app id and
   install beside it.
-- **versionCode 18 (1.0.17) — in Internal Testing since 2026-12-07, not to be promoted.** Chat
-  issues found in it are fixed for versionCode 19 (1.0.18), which goes Internal → Closed →
-  Production per `PLAYSTORE_LAUNCH.md`'s "versionCode 19" section.
-- **Shared OpenRouter key (versionCode 18).** It was found dead on 2026-12-06 (401 "User not
-  found"), so AI chat in versionCode 17 fails for everyone without their own key until 18 ships.
-  Before 18 goes to Production: update the Data safety form — chat questions no longer go to
-  OpenRouter by default, and background checks no longer use the phone's geocoder.
-  After 18 is in Production: update the Data safety "User queries" answer (see
-  `PLAYSTORE_LAUNCH.md` section 4) and delete the old key in the OpenRouter dashboard if it exists.
+- **Shared OpenRouter key.** Dead since 2026-12-06 (401 "User not found"); only versionCode 17
+  and earlier use it. Once versionCode 19 is live in Production, delete it in the OpenRouter
+  dashboard. (The Data safety form was updated with the 19 submission, including Google ML Kit's
+  diagnostics — `PLAYSTORE_LAUNCH.md` section 4.)
+- **Check after the 19 review:** that the store page shows the new full description and the Data
+  safety section lists Diagnostics and Device or other IDs; that `docs/privacy.html` on GitHub
+  Pages is the 2026-12-07 version.
 
 ---
 
