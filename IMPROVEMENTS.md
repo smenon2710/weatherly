@@ -1939,3 +1939,66 @@ listed.
   correct place and H/L). That run started with the app in the foreground; forcing a run from the
   shell failed (`cmd jobscheduler` can't find WorkManager's namespaced job), so a fully
   background run is checked by the next periodic run.
+
+## Completed — versionCode 18 Backlog Fixes, Settings and Alert-Sheet Layout (2026-12-07, not yet released)
+
+**Privacy: no background reverse geocoding.** `WeatherAlertWorker` fetches with `placeName =
+BACKGROUND_PLACE_NAME` ("Current location"), so a background check never sends coordinates to
+Android's geocoder (Google-backed on most phones). The in-app disclosure and the Play Console
+declaration — location goes "only to Open-Meteo and the U.S. National Weather Service" — are now
+accurate without rewording. Trade-off: the status notification reads "Current location · H:… L:…"
+instead of the town. `docs/privacy.html` describes both versions. The app and the widget still
+look up the name in the foreground, as the page says.
+
+**Fixes from the backlog:**
+- **R1b** — `AlertsUncheckedNote` ("Couldn't check weather alerts right now") shows where the alert
+  strip would be when `alertsChecked` is false. Not shown outside NWS coverage, which counts as
+  checked.
+- **R5** — `WeatherBackground`'s frame clock counts from its first frame, not device uptime, so
+  the `Float` conversions don't lose millisecond precision after days awake.
+- **R6** — the dawn/dusk sky tint (`skyColor`, app and widget), the golden-hour motes and
+  `SunTile`'s now-dot use the viewed place's time (`placeHourOfDay(WeatherData.timezone)`), not the
+  phone's.
+- **A2** — `ForecastCache` has a second slot (`Slot.DEVICE`) for the device's own location, read and
+  written by the widget, so it can't show a browsed city as "where you are". The saved time is the
+  forecast's new `fetchedAt`, so a memory-cache hit isn't stored as new. The app's "Showing data from
+  Xm ago" ticks every minute and switches to hours.
+- **A10** — Settings choice pills have radio-button semantics; on/off settings are now switches
+  with switch semantics (see the layout change below).
+- **C1(b)** — an alert's start is NWS `onset` (the hazard's start), falling back to `effective`
+  (`WeatherRepository.alertStartIso()`). The chat brief and the strip no longer give the issue
+  time; the sheet's label is "Starts".
+- **C1(d)** — the chat header's rain chance is the next 6 hours only, labelled "in 6h".
+- **Test added** — old cached JSON missing newer fields still loads (`ForecastCacheTest`).
+
+**Settings layout.** Ten separate cards became four groups — General (theme, units, haptic
+feedback, see-through widget), Notifications, AI assistant, About — each one card of rows with
+dividers and one-line explanations. The two background permissions the notifications need now
+appear under them, only while one is on, as rows with a green check or an amber warning that opens
+the fix (the background-location disclosure dialog still comes first, as before). The model field
+appears only once a key is saved.
+
+**Alert sheet layout.** Start and end times first, in a tinted box; NWS's raw "* WHAT... * WHERE..."
+text split into What / Where / When / Impacts sections (`util/NwsText.kt`'s `nwsSections()`), each
+under the same heading style as "What to do" and at one text size; the area list (commas, not
+semicolons) and "Issued by" last, as small print.
+
+**How it was verified:**
+- `test assembleDebug assembleRelease lint`: 114/114 tests (14 new: `PlaceHourOfDayTest`,
+  `AlertStartTest`, `ForecastCacheTest`, `NwsTextTest`); lint reports nothing new.
+- Pixel 9 Pro, debug build beside the Play Store copy:
+  - the status notification from the background worker read "Current location · H:64° L:36°";
+  - Paris at 6:03 AM local (12:03 AM in New Jersey) put the sun-arc dot near the end of the night
+    arc, between its 4:54 PM sunset and 8:30 AM sunrise;
+  - the Wind Advisory sheet showed "Starts 9:00 AM", not the 6:35 PM issue time;
+  - the chat header read "100% rain in 6h";
+  - after browsing Paris the app's cache slot held Paris and the device slot Franklin Township,
+    with the saved time equal to the fetch time;
+  - Settings pills exposed checked/unchecked state to accessibility;
+  - Settings and the alert sheet in dark mode. The "on" switch knob was made white there, since a
+    dark knob on the blue track was hard to tell from "off".
+- Emulator (no Gemini Nano, no key): the chat's empty state and a question needing AI both gave the
+  "AI answers aren't available on this phone" text (C1a). Settings (including the status rows after
+  switching a notification on) and the alert sheet checked in light mode.
+- Not seen on a screen: the R1b note (needs NWS to fail while the forecast loads) and the R5 fix
+  (only shows after days of uptime).

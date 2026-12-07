@@ -51,8 +51,12 @@ class WeatherAlertWorker(appContext: Context, params: WorkerParameters) :
         val (lat, lon) = LocationProvider(applicationContext).currentLatLon() ?: return Result.success()
 
         val repository = WeatherRepository(applicationContext)
+        // A fixed name, not a reverse-geocoded one: looking the name up would send these
+        // background coordinates to the phone's geocoding service (Google-backed on most phones),
+        // and the background-location disclosure promises they go only to Open-Meteo and the NWS.
+        // The name appears only in the status notification's second line.
         val fetched = repository.getWeather(
-            lat = lat, lon = lon, units = prefs.getUnitSystem()
+            lat = lat, lon = lon, units = prefs.getUnitSystem(), placeName = BACKGROUND_PLACE_NAME
         )
         val data = fetched.getOrNull() ?: return Result.retry()
 
@@ -78,6 +82,9 @@ class WeatherAlertWorker(appContext: Context, params: WorkerParameters) :
         return Result.success()
     }
 }
+
+/** Place name used for background checks; see [WeatherAlertWorker.doWork]. */
+internal const val BACKGROUND_PLACE_NAME = "Current location"
 
 /** `ACCESS_BACKGROUND_LOCATION` only exists from API 29 — below that, ordinary foreground
  * location permission already covers background access, so there's nothing separate to check. */

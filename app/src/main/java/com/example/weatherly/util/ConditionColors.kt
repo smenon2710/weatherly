@@ -2,7 +2,6 @@ package com.example.weatherly.util
 
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
-import java.util.Calendar
 
 /**
  * Pure (non-@Composable) extraction of `conditionGradient()`'s sky-color selection
@@ -12,7 +11,7 @@ import java.util.Calendar
  * `conditionGradient()` itself now just calls this and appends the theme's background color as
  * the gradient's second stop.
  */
-fun skyColor(code: Int, isDay: Boolean, isDark: Boolean): Color {
+fun skyColor(code: Int, isDay: Boolean, isDark: Boolean, timezone: String? = null): Color {
     val sky = when {
         code in 95..99 ->
             if (isDark) Color(0xFF241A3D) else Color(0xFF3A2F50)
@@ -35,7 +34,8 @@ fun skyColor(code: Int, isDay: Boolean, isDark: Boolean): Color {
         else ->
             if (isDark) Color(0xFF212E3A) else Color(0xFFC8D2DC)
     }
-    val hour = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
+    // The viewed place's hour, not the phone's (R6).
+    val hour = placeHourOfDay(timezone).toInt()
     return when (hour) {
         in 5..6   -> lerp(sky, Color(0xFFE8936A), 0.18f)  // dawn — warm apricot
         in 17..18 -> lerp(sky, Color(0xFFD4A44C), 0.15f)  // golden hour — amber

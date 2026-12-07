@@ -11,6 +11,16 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.ChevronRight
+import androidx.compose.material.icons.filled.Warning
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
+import com.example.weatherly.ui.components.Amber
+import com.example.weatherly.ui.components.Green
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -26,6 +36,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -246,308 +259,137 @@ fun SettingsScreen(
             Text("Settings", color = TextPrimary, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
         }
 
+        // Four groups, each one card of divided rows: General, Notifications, AI assistant, About.
+        // On/off settings are switches; the two permissions the notifications need are shown
+        // under them, only while one is on.
         Column(
             modifier = Modifier
                 .fillMaxSize()
                 .verticalScroll(rememberScrollState())
                 .navigationBarsPadding()
-                .padding(horizontal = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp)
+                .padding(horizontal = 16.dp)
         ) {
-            Spacer(Modifier.height(4.dp))
-
-            GlassCard(modifier = Modifier.fillMaxWidth()) {
-                Column {
-                    SettingsSectionLabel("Appearance")
-                    Spacer(Modifier.height(12.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OptionPill(
-                            label = "Light",
-                            icon = Icons.Filled.LightMode,
-                            selected = themePreference == ThemePreference.LIGHT,
-                            onClick = { onThemePreferenceChange(ThemePreference.LIGHT) },
-                            modifier = Modifier.weight(1f)
-                        )
-                        OptionPill(
-                            label = "Dark",
-                            icon = Icons.Filled.DarkMode,
-                            selected = themePreference == ThemePreference.DARK,
-                            onClick = { onThemePreferenceChange(ThemePreference.DARK) },
-                            modifier = Modifier.weight(1f)
-                        )
-                        OptionPill(
-                            label = "System",
-                            icon = Icons.Filled.SettingsBrightness,
-                            selected = themePreference == ThemePreference.SYSTEM,
-                            onClick = { onThemePreferenceChange(ThemePreference.SYSTEM) },
-                            modifier = Modifier.weight(1f)
-                        )
-                    }
+            SettingsGroup("General") {
+                ChoiceRow("Theme") {
+                    OptionPill("Light", Icons.Filled.LightMode, themePreference == ThemePreference.LIGHT,
+                        { onThemePreferenceChange(ThemePreference.LIGHT) }, Modifier.weight(1f))
+                    OptionPill("Dark", Icons.Filled.DarkMode, themePreference == ThemePreference.DARK,
+                        { onThemePreferenceChange(ThemePreference.DARK) }, Modifier.weight(1f))
+                    OptionPill("System", Icons.Filled.SettingsBrightness, themePreference == ThemePreference.SYSTEM,
+                        { onThemePreferenceChange(ThemePreference.SYSTEM) }, Modifier.weight(1f))
                 }
+                RowDivider()
+                ChoiceRow("Units") {
+                    OptionPill("°C · km/h", null, units == UnitSystem.METRIC,
+                        { onUnitsChange(UnitSystem.METRIC) }, Modifier.weight(1f))
+                    OptionPill("°F · mph", null, units == UnitSystem.IMPERIAL,
+                        { onUnitsChange(UnitSystem.IMPERIAL) }, Modifier.weight(1f))
+                }
+                RowDivider()
+                SwitchRow(
+                    title = "Haptic feedback",
+                    subtitle = "A short vibration for a severe alert, a thunderstorm or heavy rain or snow",
+                    checked = hapticsEnabled,
+                    onCheckedChange = settingsViewModel::setHapticsEnabled
+                )
+                RowDivider()
+                SwitchRow(
+                    title = "See-through widget",
+                    subtitle = "Lets your wallpaper show through; text may be harder to read",
+                    checked = widgetTransparent,
+                    onCheckedChange = settingsViewModel::setWidgetTransparent
+                )
             }
 
-            GlassCard(modifier = Modifier.fillMaxWidth()) {
-                Column {
-                    SettingsSectionLabel("Units")
-                    Spacer(Modifier.height(12.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OptionPill(
-                            label = "°C · km/h",
-                            icon = null,
-                            selected = units == UnitSystem.METRIC,
-                            onClick = { onUnitsChange(UnitSystem.METRIC) },
-                            modifier = Modifier.weight(1f)
-                        )
-                        OptionPill(
-                            label = "°F · mph",
-                            icon = null,
-                            selected = units == UnitSystem.IMPERIAL,
-                            onClick = { onUnitsChange(UnitSystem.IMPERIAL) },
-                            modifier = Modifier.weight(1f)
-                        )
+            SettingsGroup("Notifications") {
+                SwitchRow(
+                    title = "Severe weather alerts",
+                    subtitle = "When a severe or extreme alert starts or ends where you are",
+                    checked = alertNotificationsEnabled,
+                    onCheckedChange = { on ->
+                        settingsViewModel.setAlertNotificationsEnabled(on)
+                        if (on) onNotificationFeatureEnabled()
                     }
-                }
-            }
-
-            GlassCard(modifier = Modifier.fillMaxWidth()) {
-                Column {
-                    SettingsSectionLabel("Widget Background")
-                    Spacer(Modifier.height(12.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OptionPill(
-                            label = "Opaque",
-                            icon = null,
-                            selected = !widgetTransparent,
-                            onClick = { settingsViewModel.setWidgetTransparent(false) },
-                            modifier = Modifier.weight(1f)
-                        )
-                        OptionPill(
-                            label = "Transparent",
-                            icon = null,
-                            selected = widgetTransparent,
-                            onClick = { settingsViewModel.setWidgetTransparent(true) },
-                            modifier = Modifier.weight(1f)
-                        )
+                )
+                RowDivider()
+                SwitchRow(
+                    title = "Current conditions",
+                    subtitle = "An ongoing notification, updated about every 30 minutes",
+                    checked = persistentWeatherEnabled,
+                    onCheckedChange = { on ->
+                        settingsViewModel.setPersistentWeatherEnabled(on)
+                        if (on) onNotificationFeatureEnabled()
                     }
-                    Spacer(Modifier.height(8.dp))
+                )
+                if (alertNotificationsEnabled || persistentWeatherEnabled) {
+                    RowDivider()
+                    // Only offered once a notification is on: background location is never
+                    // requested before the user opts into something that needs it (a commitment
+                    // docs/privacy.html makes in so many words).
+                    StatusRow(
+                        title = "Location all the time",
+                        status = if (hasBackgroundLocation) "Allowed" else
+                            "Needed — without it these notifications do nothing. Tap to allow.",
+                        ok = hasBackgroundLocation,
+                        onClick = if (hasBackgroundLocation) null else ({ showBackgroundLocationDisclosure = true })
+                    )
+                    RowDivider()
+                    StatusRow(
+                        title = "Battery optimization",
+                        status = if (hasBatteryExemption) "Off — checks run on schedule" else
+                            "On — some phones delay or skip background checks. Tap to turn off.",
+                        ok = hasBatteryExemption,
+                        onClick = if (hasBatteryExemption) null else ({
+                            batteryOptimizationLauncher.launch(batteryOptimizationSettingsIntent(context))
+                        })
+                    )
+                } else {
                     Text(
-                        "Transparent lets your wallpaper show through the widget. Text may be " +
-                            "harder to read against busy wallpapers.",
-                        color = TextSecondary,
-                        fontSize = 12.sp
+                        "Both check your current location in the background, so they ask for " +
+                            "location access all the time.",
+                        color = TextSecondary, fontSize = 12.sp, lineHeight = 17.sp,
+                        modifier = Modifier.padding(top = 2.dp, bottom = 6.dp)
                     )
                 }
             }
 
-            GlassCard(modifier = Modifier.fillMaxWidth()) {
-                Column {
-                    SettingsSectionLabel("Haptic Feedback")
-                    Spacer(Modifier.height(12.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OptionPill(
-                            label = "On",
-                            icon = null,
-                            selected = hapticsEnabled,
-                            onClick = { settingsViewModel.setHapticsEnabled(true) },
-                            modifier = Modifier.weight(1f)
-                        )
-                        OptionPill(
-                            label = "Off",
-                            icon = null,
-                            selected = !hapticsEnabled,
-                            onClick = { settingsViewModel.setHapticsEnabled(false) },
-                            modifier = Modifier.weight(1f)
-                        )
-                    }
-                    Spacer(Modifier.height(8.dp))
+            SettingsGroup("AI assistant") {
+                Text(
+                    "Chat uses this phone's on-device AI where it has one, and nothing you type " +
+                        "leaves the phone. On other phones, add your own OpenRouter key for AI " +
+                        "answers; your questions and the forecast are then sent to OpenRouter.",
+                    color = TextSecondary, fontSize = 12.sp, lineHeight = 17.sp,
+                    modifier = Modifier.padding(top = 6.dp, bottom = 12.dp)
+                )
+                OutlinedTextField(
+                    value = keyInput,
+                    onValueChange = { keyInput = it },
+                    label = { Text(if (hasOwnKey) "Replace OpenRouter key" else "OpenRouter key (optional)") },
+                    placeholder = { Text(if (hasOwnKey) "•••• (saved)" else "Not set") },
+                    singleLine = true,
+                    visualTransformation = PasswordVisualTransformation(),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                    modifier = Modifier.fillMaxWidth()
+                )
+                if (hasOwnKey) {
                     Text(
-                        "A brief vibration when the forecast loads for a notable condition — an " +
-                            "active severe alert, a thunderstorm, or heavy rain/snow. Ordinary " +
-                            "weather stays silent.",
-                        color = TextSecondary,
-                        fontSize = 12.sp
+                        "A key is saved on this phone. It can't be shown here.",
+                        color = TextSecondary, fontSize = 12.sp,
+                        modifier = Modifier.padding(top = 4.dp)
                     )
-                }
-            }
-
-            GlassCard(modifier = Modifier.fillMaxWidth()) {
-                Column {
-                    SettingsSectionLabel("Background Location")
-                    Spacer(Modifier.height(12.dp))
-                    Text(
-                        if (hasBackgroundLocation)
-                            "Granted — the two notification features below check your live " +
-                                "current location, wherever you are."
-                        else
-                            "Required for the two notification features below — they always " +
-                                "check your live current location (not a saved place), which " +
-                                "needs this separate \"Allow all the time\" permission beyond " +
-                                "ordinary location access. Without it, those features are " +
-                                "enabled but silently do nothing.",
-                        color = TextSecondary,
-                        fontSize = 12.sp
-                    )
-                    // Only offered once a notification feature is actually on — background
-                    // location is never requested ahead of the user opting into something that
-                    // needs it (a commitment docs/privacy.html makes in so many words).
-                    if (!hasBackgroundLocation && (alertNotificationsEnabled || persistentWeatherEnabled)) {
-                        Spacer(Modifier.height(12.dp))
-                        Button(
-                            onClick = { showBackgroundLocationDisclosure = true },
-                            colors = ButtonDefaults.buttonColors(containerColor = Cyan)
-                        ) {
-                            Text("Allow background location")
-                        }
-                    }
-                }
-            }
-
-            GlassCard(modifier = Modifier.fillMaxWidth()) {
-                Column {
-                    SettingsSectionLabel("Alert Notifications")
-                    Spacer(Modifier.height(12.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OptionPill(
-                            label = "On",
-                            icon = null,
-                            selected = alertNotificationsEnabled,
-                            onClick = {
-                                settingsViewModel.setAlertNotificationsEnabled(true)
-                                onNotificationFeatureEnabled()
-                            },
-                            modifier = Modifier.weight(1f)
-                        )
-                        OptionPill(
-                            label = "Off",
-                            icon = null,
-                            selected = !alertNotificationsEnabled,
-                            onClick = { settingsViewModel.setAlertNotificationsEnabled(false) },
-                            modifier = Modifier.weight(1f)
-                        )
-                    }
-                    Spacer(Modifier.height(8.dp))
-                    Text(
-                        "Get notified in the background when a severe weather alert is issued " +
-                            "for — or clears from — your current location, even with the app " +
-                            "closed and no widget placed. Checks periodically, not instantly. " +
-                            "Needs Background Location above.",
-                        color = TextSecondary,
-                        fontSize = 12.sp
-                    )
-                }
-            }
-
-            GlassCard(modifier = Modifier.fillMaxWidth()) {
-                Column {
-                    SettingsSectionLabel("Weather Status Notification")
-                    Spacer(Modifier.height(12.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OptionPill(
-                            label = "On",
-                            icon = null,
-                            selected = persistentWeatherEnabled,
-                            onClick = {
-                                settingsViewModel.setPersistentWeatherEnabled(true)
-                                onNotificationFeatureEnabled()
-                            },
-                            modifier = Modifier.weight(1f)
-                        )
-                        OptionPill(
-                            label = "Off",
-                            icon = null,
-                            selected = !persistentWeatherEnabled,
-                            onClick = { settingsViewModel.setPersistentWeatherEnabled(false) },
-                            modifier = Modifier.weight(1f)
-                        )
-                    }
-                    Spacer(Modifier.height(8.dp))
-                    Text(
-                        "An ongoing notification showing conditions at your current location, " +
-                            "updated roughly every 30 minutes. It stays in your notification " +
-                            "shade until you turn this off — it can't be swiped away on its " +
-                            "own. Needs Background Location above.",
-                        color = TextSecondary,
-                        fontSize = 12.sp
-                    )
-                }
-            }
-
-            GlassCard(modifier = Modifier.fillMaxWidth()) {
-                Column {
-                    SettingsSectionLabel("Battery Optimization")
-                    Spacer(Modifier.height(12.dp))
-                    Text(
-                        if (hasBatteryExemption)
-                            "Exempted — background checks for the notifications above are less " +
-                                "likely to be delayed or skipped by your device's battery " +
-                                "management."
-                        else
-                            "Optional, but recommended if you've turned on either notification " +
-                                "above. Some phones — especially non-Pixel devices — " +
-                                "aggressively restrict background apps to save battery, which " +
-                                "can delay or block these checks. Exempting SkySpeak helps keep " +
-                                "them running on schedule.",
-                        color = TextSecondary,
-                        fontSize = 12.sp
-                    )
-                    if (!hasBatteryExemption) {
-                        Spacer(Modifier.height(12.dp))
-                        Button(
-                            onClick = {
-                                batteryOptimizationLauncher.launch(batteryOptimizationSettingsIntent(context))
-                            },
-                            colors = ButtonDefaults.buttonColors(containerColor = Cyan)
-                        ) {
-                            Text("Disable Battery Optimization")
-                        }
-                    }
-                }
-            }
-
-            GlassCard(modifier = Modifier.fillMaxWidth()) {
-                Column {
-                    SettingsSectionLabel("AI Assistant")
-                    Spacer(Modifier.height(12.dp))
-                    OutlinedTextField(
-                        value = keyInput,
-                        onValueChange = { keyInput = it },
-                        label = { Text("New OpenRouter API key") },
-                        placeholder = { Text(if (hasOwnKey) "•••• (saved)" else "Not set") },
-                        singleLine = true,
-                        visualTransformation = PasswordVisualTransformation(),
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                    Spacer(Modifier.height(4.dp))
-                    Text(
-                        if (hasOwnKey) "A key is saved on this device. It can't be viewed here — enter a new one above to replace it."
-                        else "Optional. AI chat runs on this phone where it's supported, and nothing you type leaves the device. On phones without on-device AI, add your own OpenRouter key to get AI answers — your questions and the forecast are then sent to OpenRouter.",
-                        color = TextSecondary,
-                        fontSize = 12.sp
-                    )
-                    if (hasOwnKey) {
-                        TextButton(onClick = { settingsViewModel.removeOpenRouterKey() }) {
-                            Text("Remove saved key", color = Coral, fontSize = 13.sp)
-                        }
-                    }
                     Spacer(Modifier.height(8.dp))
                     OutlinedTextField(
                         value = modelInput,
                         onValueChange = { modelInput = it },
-                        label = { Text("Model (optional override)") },
+                        label = { Text("Model") },
                         singleLine = true,
-                        enabled = hasOwnKey,
                         modifier = Modifier.fillMaxWidth()
                     )
-                    if (!hasOwnKey) {
-                        Spacer(Modifier.height(4.dp))
-                        Text(
-                            "Add your own key above to choose a model.",
-                            color = TextSecondary,
-                            fontSize = 12.sp
-                        )
-                    }
-                    Spacer(Modifier.height(12.dp))
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
                     Button(
                         onClick = {
                             if (keyInput.isNotBlank()) {
@@ -561,36 +403,26 @@ fun SettingsScreen(
                     ) {
                         Text(if (saved) "Saved" else "Save")
                     }
+                    Spacer(Modifier.weight(1f))
+                    if (hasOwnKey) {
+                        TextButton(onClick = { settingsViewModel.removeOpenRouterKey() }) {
+                            Text("Remove key", color = Coral, fontSize = 13.sp)
+                        }
+                    }
                 }
             }
 
-            GlassCard(modifier = Modifier.fillMaxWidth()) {
-                Column {
-                    SettingsSectionLabel("About")
-                    Spacer(Modifier.height(12.dp))
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable { openPlayStoreListing(context) },
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Icon(Icons.Filled.Star, contentDescription = null, tint = Cyan, modifier = Modifier.size(20.dp))
-                        Spacer(Modifier.width(12.dp))
-                        Text("Rate SkySpeak on Google Play", color = TextPrimary, fontSize = 15.sp)
-                    }
-                    Spacer(Modifier.height(16.dp))
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable { uriHandler.openUri(PRIVACY_POLICY_URL) },
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Icon(Icons.Filled.PrivacyTip, contentDescription = null, tint = Cyan, modifier = Modifier.size(20.dp))
-                        Spacer(Modifier.width(12.dp))
-                        Text("Privacy policy", color = TextPrimary, fontSize = 15.sp)
-                    }
-                    Spacer(Modifier.height(12.dp))
-                    Text("Version ${BuildConfig.VERSION_NAME}", color = TextSecondary, fontSize = 12.sp)
+            SettingsGroup("About") {
+                LinkRow(Icons.Filled.Star, "Rate SkySpeak on Google Play") { openPlayStoreListing(context) }
+                RowDivider()
+                LinkRow(Icons.Filled.PrivacyTip, "Privacy policy") { uriHandler.openUri(PRIVACY_POLICY_URL) }
+                RowDivider()
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 14.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text("Version", color = TextPrimary, fontSize = 15.sp, modifier = Modifier.weight(1f))
+                    Text(BuildConfig.VERSION_NAME, color = TextSecondary, fontSize = 14.sp)
                 }
             }
 
@@ -613,15 +445,105 @@ internal const val BACKGROUND_LOCATION_DISCLOSURE =
         "used for ads or shared with anyone else.\n\nOn the next screen, choose \"Allow all the " +
         "time\"."
 
+/** A heading above one card of related rows. */
 @Composable
-private fun SettingsSectionLabel(text: String) {
+private fun SettingsGroup(title: String, content: @Composable () -> Unit) {
     Text(
-        text.uppercase(),
+        title.uppercase(),
         color = TextSecondary,
         fontSize = 11.sp,
         fontWeight = FontWeight.SemiBold,
-        letterSpacing = 0.8.sp
+        letterSpacing = 0.8.sp,
+        modifier = Modifier.padding(start = 4.dp, top = 20.dp, bottom = 8.dp)
     )
+    GlassCard(modifier = Modifier.fillMaxWidth()) {
+        Column { content() }
+    }
+}
+
+@Composable
+private fun RowDivider() {
+    HorizontalDivider(color = TextSecondary.copy(alpha = 0.14f), thickness = 1.dp)
+}
+
+/** A title above a row of mutually exclusive [OptionPill]s (radio-button semantics, A10). */
+@Composable
+private fun ChoiceRow(title: String, pills: @Composable RowScope.() -> Unit) {
+    Column(Modifier.padding(vertical = 12.dp)) {
+        Text(title, color = TextPrimary, fontSize = 15.sp, fontWeight = FontWeight.Medium)
+        Spacer(Modifier.height(10.dp))
+        Row(Modifier.selectableGroup(), horizontalArrangement = Arrangement.spacedBy(8.dp), content = pills)
+    }
+}
+
+/** A title, a one-line explanation and a switch. The whole row toggles it, with switch
+ * semantics for TalkBack. */
+@Composable
+private fun SwitchRow(title: String, subtitle: String, checked: Boolean, onCheckedChange: (Boolean) -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .toggleable(value = checked, role = Role.Switch, onValueChange = onCheckedChange)
+            .padding(vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(title, color = TextPrimary, fontSize = 15.sp, fontWeight = FontWeight.Medium)
+            Spacer(Modifier.height(2.dp))
+            Text(subtitle, color = TextSecondary, fontSize = 12.sp, lineHeight = 17.sp)
+        }
+        Spacer(Modifier.width(12.dp))
+        Switch(
+            checked = checked,
+            onCheckedChange = null,
+            colors = SwitchDefaults.colors(checkedThumbColor = Color.White, checkedTrackColor = Cyan, checkedBorderColor = Cyan)
+        )
+    }
+}
+
+/** A permission the notifications need: a green check when it's in place, otherwise an amber
+ * warning and a tap that fixes it. */
+@Composable
+private fun StatusRow(title: String, status: String, ok: Boolean, onClick: (() -> Unit)?) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
+            .padding(vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(
+            if (ok) Icons.Filled.CheckCircle else Icons.Filled.Warning,
+            contentDescription = null,
+            tint = if (ok) Green else Amber,
+            modifier = Modifier.size(20.dp)
+        )
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Text(title, color = TextPrimary, fontSize = 15.sp, fontWeight = FontWeight.Medium)
+            Spacer(Modifier.height(2.dp))
+            Text(status, color = TextSecondary, fontSize = 12.sp, lineHeight = 17.sp)
+        }
+        if (onClick != null) {
+            Icon(Icons.Filled.ChevronRight, contentDescription = null, tint = TextSecondary, modifier = Modifier.size(20.dp))
+        }
+    }
+}
+
+@Composable
+private fun LinkRow(icon: ImageVector, title: String, onClick: () -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .padding(vertical = 14.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(icon, contentDescription = null, tint = Cyan, modifier = Modifier.size(20.dp))
+        Spacer(Modifier.width(12.dp))
+        Text(title, color = TextPrimary, fontSize = 15.sp, modifier = Modifier.weight(1f))
+        Icon(Icons.Filled.ChevronRight, contentDescription = null, tint = TextSecondary, modifier = Modifier.size(20.dp))
+    }
 }
 
 @Composable
@@ -640,12 +562,14 @@ private fun OptionPill(
             .clip(shape)
             .background(bg)
             .border(1.dp, if (selected) Cyan.copy(alpha = 0.4f) else TextSecondary.copy(alpha = 0.15f), shape)
-            .clickable { onClick() }
+            // Radio-button semantics, so TalkBack says which option is chosen (A10); the
+            // enclosing Row is a selectableGroup.
+            .selectable(selected = selected, role = Role.RadioButton, onClick = onClick)
             .padding(vertical = 12.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         if (icon != null) {
-            Icon(icon, contentDescription = label, tint = fg, modifier = Modifier.size(20.dp))
+            Icon(icon, contentDescription = null, tint = fg, modifier = Modifier.size(20.dp))
             Spacer(Modifier.height(4.dp))
         }
         Text(label, color = fg, fontSize = 12.sp, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal)

@@ -23,20 +23,14 @@ read-through added the items marked "(2026-10-12)" below; none of them was repro
 ## 1. versionCode 18 — next fixes
 
 versionCode 17 (1.0.16) was published to Production at full rollout on 2026-10-29 (Submission 29);
-its fixes are recorded in `IMPROVEMENTS.md`. The code freeze is over. Open code items, ordered by
-priority (the in-app disclosure fix in section 2 also belongs in this release):
+its fixes are recorded in `IMPROVEMENTS.md`. The versionCode 18 fixes made on 2026-12-06/07 (R1b,
+R5, R6, A2, A10, C1a/b/d, the background geocoding fix, the Settings and alert-sheet layout) are
+recorded there too. Still open:
 
 | # | Problem | Where | Fix |
 |---|---|---|---|
-| R1b | **The app doesn't say when alerts couldn't be checked.** R1's fix (versionCode 17) stops a failed NWS request from reading as "every alert ended", but the screen still looks the same as "no active alerts". | `WeatherData.alertsChecked`; `AlertBannerList` | Show a quiet "Couldn't check weather alerts" line when `alertsChecked` is false. |
-| R6 | **Device clock used for a remote city.** The sun dot, the dawn/dusk sky tint and the golden-hour motes use the phone's time against the viewed city's sunrise/sunset. | `WeatherComponents.kt:1115`; `ConditionColors.kt:38`; `WeatherBackground.kt:84` | Take "now" from `WeatherData.timezone`. |
-| A2 | **The widget can show a browsed city as if it were the device's location** (2026-10-27, from `USER_ADOPTION_SUGGESTIONS.md`). `ForecastCache` holds one forecast, written by the app for whatever place is being viewed; the widget renders it first and keeps it if its own location fetch fails. The widget's fresh results are never persisted. Separately, the app's "Showing data from Xm ago" label doesn't keep ageing on screen, and a memory-cache hit is saved with the current time as if newly fetched. | `ForecastCache.kt`; `provideGlance()`, `WeatherWidget.kt:182`; `WeatherViewModel.load()` | A second cache slot for the device's location, read and written by the widget; keep the original fetch time. |
-| A10 | **Settings option pills have no selected/toggle semantics** (2026-10-27, from `USER_ADOPTION_SUGGESTIONS.md`). Selection is shown by colour only, so TalkBack can't tell which unit or theme is chosen. Small. | `OptionPill`, `SettingsScreen.kt:614` | `Modifier.selectable(selected, role = Role.RadioButton)` (or `toggleable` for on/off pills). |
-| C1 | **On-device chat follow-ups** (2026-12-06; the Nano-first chat itself is done, see `IMPROVEMENTS.md`). (a) Only the ON_DEVICE path has run on a real phone — the NONE (no Nano, no key), PREPARING (Nano downloading) and OWN_KEY paths are unit-tested for the choice, not seen on a screen; the emulator gives NONE. (b) Alert times in the chat data use NWS `effective` (when the product was issued), so a Wind Advisory issued at 6:35 PM for tomorrow 9 AM reads "from 6:35 PM"; NWS's `onset` is the hazard start. (c) Nano still sometimes quotes the current-hour rain chance as the whole evening's. (d) The chat header strip shows the next-6-hours rain chance (100%) while the weather screen's Today row shows 81% — both correct, but unlabelled. | `ChatViewModel`; `WeatherRepository.mapAlerts()`; `ChatScreen.kt:194` `WeatherContextStrip` | (a) Check NONE on the emulator before release. (b) Map `onset` and prefer it in the chat brief. (d) Label the strip "next 6 h". |
-| R5 | **Background animation probably gets choppy with uptime.** The frame clock is converted to `Float`, which loses millisecond precision as it grows — about 16 ms steps after 37 hours awake, 64 ms after 150. From arithmetic, not observed. | `wrap01()`, `WeatherBackground.kt:372`, and each `timeMs / 1000f` | Record the first frame time and animate on the difference. |
-
-**Test still to add:** old cached JSON without newer fields still deserializes (`ForecastCache`
-defaults).
+| C1c | **Nano sometimes quotes the current-hour rain chance as the whole evening's** (2026-12-06). The other on-device chat follow-ups are done. The PREPARING (Nano downloading) and OWN_KEY paths are unit-tested for the choice but not yet seen on a screen. | `ChatRepository.weatherBrief()` | Try an "evening/overnight peak" line in the WEATHER DATA block; check with the debug Nano spike. |
+| — | **Not yet seen on a screen:** the "Couldn't check weather alerts right now" line (R1b) needs NWS to fail while the forecast loads; the R5 animation fix only shows after days of uptime. | — | Watch for both in testing. |
 
 ---
 
@@ -48,7 +42,7 @@ they are meant to say the same thing. The page corrections made for versionCode 
 
 | Problem | Where | Fix |
 |---|---|---|
-| Reverse geocoding isn't disclosed (2026-10-12). When no place name is supplied, coordinates go to Android's `Geocoder`, which is Google-backed on most phones — in the app, the background worker and the widget. The in-app disclosure says location is sent "only to Open-Meteo and the U.S. National Weather Service", and the privacy page lists the same two. Whether a platform service counts as a recipient is a judgement call; the word "only" is the weak point. | `reverseGeocode()`, `WeatherRepository.kt:807`; `BACKGROUND_LOCATION_DISCLOSURE`, `SettingsScreen.kt:594`; `docs/privacy.html` | Mention the device's geocoding service in all three, or drop reverse geocoding from the background path (the worker only needs a name for the status notification). **Page fixed 2026-10-27.** **Still open:** the in-app `BACKGROUND_LOCATION_DISCLOSURE` and the Play Console declaration still say "only to Open-Meteo and the U.S. National Weather Service" — needs versionCode 18 (17 is already uploaded); recommended fix is dropping the background name lookup so that wording becomes true. |
+| Nothing open. Reverse geocoding in the background path was dropped for versionCode 18 (2026-12-07; see `IMPROVEMENTS.md`), so the in-app disclosure and the Play Console declaration — "only to Open-Meteo and the U.S. National Weather Service" — are now accurate as written; `docs/privacy.html` says so per version. | — | Re-check the Play Console declaration against the page when versionCode 18 is submitted. |
 
 ---
 

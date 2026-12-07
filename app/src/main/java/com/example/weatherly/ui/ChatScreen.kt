@@ -194,10 +194,9 @@ fun ChatScreen(
 
 @Composable
 private fun WeatherContextStrip(weather: WeatherData, units: UnitSystem) {
-    val rainChance = maxOf(
-        weather.hourly.take(6).mapNotNull { it.precipChance }.maxOrNull() ?: 0,
-        weather.daily.firstOrNull()?.precipProbMax ?: 0
-    )
+    // The peak over the next 6 hours only, labelled as such: mixing in today's figure made it
+    // disagree, unlabelled, with the weather screen's Today row (C1d).
+    val rainChance = weather.hourly.take(6).mapNotNull { it.precipChance }.maxOrNull() ?: 0
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -218,7 +217,7 @@ private fun WeatherContextStrip(weather: WeatherData, units: UnitSystem) {
         )
         WeatherGlyph(code = weather.currentIcon, isDay = weather.isDay, size = 16.dp, contentDescription = null)
         Text("${weather.currentTempC}${units.tempLabel}", color = TextPrimary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-        if (rainChance > 0) Text("·  ${rainChance}% ${precipWord(weather.daily.firstOrNull()?.snowfallSum)}", color = TextSecondary, fontSize = 13.sp)
+        if (rainChance > 0) Text("·  ${rainChance}% ${precipWord(weather.daily.firstOrNull()?.snowfallSum)} in 6h", color = TextSecondary, fontSize = 13.sp)
         weather.uvIndex?.let { Text("·  UV $it", color = TextSecondary, fontSize = 13.sp) }
     }
 }

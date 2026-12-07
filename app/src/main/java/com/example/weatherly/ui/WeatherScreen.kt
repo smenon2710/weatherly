@@ -58,6 +58,7 @@ import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -89,6 +90,7 @@ import com.example.weatherly.notifications.WeatherNotificationScheduler
 import com.example.weatherly.notifications.batteryOptimizationSettingsIntent
 import com.example.weatherly.notifications.isIgnoringBatteryOptimizations
 import com.example.weatherly.ui.components.AlertBannerList
+import com.example.weatherly.ui.components.AlertsUncheckedNote
 import com.example.weatherly.ui.components.ResolvedAlertCard
 import com.example.weatherly.ui.components.AppBackground
 import com.example.weatherly.ui.components.AttributionFooter
@@ -106,6 +108,7 @@ import com.example.weatherly.ui.components.WeatherBackground
 import com.example.weatherly.ui.components.heroBackdropIsDark
 import com.example.weatherly.ui.components.heroTextColors
 import com.example.weatherly.ui.components.heroWeight
+import com.example.weatherly.util.ageText
 import com.example.weatherly.util.rememberLocalTimeText
 import kotlinx.coroutines.delay
 
@@ -565,6 +568,7 @@ private fun SharedTransitionScope.WeatherContentBody(
             windGustKmh = data.windGustKmh,
             windUnit = data.windUnit,
             alerts = data.alerts,
+            timezone = data.timezone,
             modifier = Modifier.fillMaxSize()
         )
         val pullState = rememberPullToRefreshState()
@@ -704,6 +708,10 @@ private fun SharedTransitionScope.WeatherContentBody(
                             onMoreClick = { onSheetChange(DetailSheet.AlertList(it)) }
                         )
                     }
+                    if (!data.alertsChecked) {
+                        Spacer(Modifier.height(12.dp))
+                        AlertsUncheckedNote()
+                    }
                     resolvedAlerts.forEach { resolved ->
                         Spacer(Modifier.height(12.dp))
                         ResolvedAlertCard(resolved = resolved, onDismiss = { onDismissResolved(resolved.id) })
@@ -719,10 +727,15 @@ private fun SharedTransitionScope.WeatherContentBody(
                     Spacer(Modifier.height(12.dp))
                     MetricsGrid(data, onMetricClick = { onSheetChange(it) })
                     if (cachedAt != null) {
-                        val agoText = remember(cachedAt) {
-                            val agoMin = (System.currentTimeMillis() - cachedAt) / 60_000
-                            if (agoMin < 1) "just now" else "${agoMin}m ago"
+                        // Ticks once a minute so the age keeps counting while the screen is open (A2).
+                        var nowMs by remember { mutableLongStateOf(System.currentTimeMillis()) }
+                        LaunchedEffect(cachedAt) {
+                            while (true) {
+                                nowMs = System.currentTimeMillis()
+                                delay(60_000)
+                            }
                         }
+                        val agoText = ageText(cachedAt, nowMs)
                         Text(
                             "Showing data from $agoText · pull to refresh",
                             color = TextSecondary.copy(alpha = 0.6f),

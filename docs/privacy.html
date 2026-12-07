@@ -51,7 +51,7 @@
   <tr>
     <td>Precise / approximate location (in the background)</td>
     <td>Only if you turn on <strong>Alert Notifications</strong> or the <strong>Weather Status Notification</strong> in Settings — both are off by default, and each requires you to separately grant "Allow all the time" location access beyond the ordinary while-using-the-app permission. When on, the app periodically checks your current location in the background (roughly every 30 minutes) so it can notify you of severe weather alerts near you, or keep an ongoing conditions notification up to date, without you having to keep the app open</td>
-    <td>Yes — same destinations as above (Open-Meteo, the National Weather Service, and your phone's geocoding service), only while either feature is enabled</td>
+    <td>Yes — to Open-Meteo and the National Weather Service only, while either feature is enabled. (Version 1.0.16 and earlier also sent it to your phone's geocoding service to name the place; from version 1.0.17 background checks don't look up a place name.)</td>
   </tr>
   <tr>
     <td>City search text</td>
@@ -141,11 +141,13 @@
     from a list built into the app. For inland and non-U.S. locations, NOAA is not contacted.
   </li>
   <li>
-    <strong>Your phone's geocoding service</strong> — when the app, the widget or a
-    background check shows weather for your current location, it asks Android's built-in
+    <strong>Your phone's geocoding service</strong> — when the app or the widget shows
+    weather for your current location, it asks Android's built-in
     geocoder for the place name (e.g. "Franklin Park, New Jersey"), sending the coordinates
     to it. On most Android phones this service is provided by Google. Places you search for
-    or save already have a name and are not looked up this way.
+    or save already have a name and are not looked up this way. From version 1.0.17,
+    background checks for notifications don't use it (the status notification says
+    "Current location"); version 1.0.16 and earlier also looked up the name for them.
   </li>
   <li>
     <strong><a href="https://openrouter.ai" target="_blank" rel="noopener">OpenRouter</a></strong>

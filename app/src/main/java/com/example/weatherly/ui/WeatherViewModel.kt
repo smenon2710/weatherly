@@ -49,6 +49,7 @@ class WeatherViewModel(app: Application) : AndroidViewModel(app) {
     private val locationProvider = LocationProvider(app)
     private val prefs = PreferencesStore(app)
     private val forecastCache = ForecastCache(app)
+    private val deviceForecastCache = ForecastCache(app, ForecastCache.Slot.DEVICE)
     private val alertTracker = AlertTracker(prefs::getTrackedAlerts, prefs::setTrackedAlerts)
 
     private val _state = MutableStateFlow<WeatherUiState>(WeatherUiState.Idle)
@@ -130,6 +131,8 @@ class WeatherViewModel(app: Application) : AndroidViewModel(app) {
                 repository.getWeather(lat, lon, units, placeName = name, forceRefresh = forceRefresh)
                     .onSuccess {
                     forecastCache.save(it)
+                    // The widget's slot holds only the device's own location (A2).
+                    if (sel == null) deviceForecastCache.save(it)
                     _state.value = WeatherUiState.Success(it)
                     trackAlertChanges(it.alerts.takeIf { _ -> it.alertsChecked })
                     // Keep home-screen widget in sync whenever the app fetches fresh data.

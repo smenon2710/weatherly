@@ -19,6 +19,9 @@ data class NwsAlertProperties(
     @Json(name = "description") val description: String?,
     @Json(name = "instruction") val instruction: String?,
     @Json(name = "effective") val effective: String?,
+    // When the hazard itself is expected to begin; "effective" is when the message took effect
+    // (usually when it was issued). Not every product sets it.
+    @Json(name = "onset") val onset: String? = null,
     @Json(name = "expires") val expires: String?,
     @Json(name = "ends") val ends: String?,
     @Json(name = "senderName") val senderName: String?,

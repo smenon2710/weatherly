@@ -20,13 +20,13 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.lerp
+import com.example.weatherly.util.placeHourOfDay
 import com.example.weatherly.util.isRainCode
 import com.example.weatherly.util.isSnowCode
 import com.example.weatherly.util.isSevereWind
 import com.example.weatherly.util.windToKmh
 import com.example.weatherly.data.model.WeatherAlert
 import com.example.weatherly.ui.theme.LocalIsDarkTheme
-import java.util.Calendar
 import kotlin.math.cos
 import kotlin.math.sin
 import kotlin.random.Random
@@ -65,6 +65,7 @@ fun WeatherBackground(
     windGustKmh: Int?,
     windUnit: String,
     alerts: List<WeatherAlert>,
+    timezone: String?,
     modifier: Modifier = Modifier
 ) {
     val isDark = LocalIsDarkTheme.current
@@ -79,14 +80,24 @@ fun WeatherBackground(
     val gust = windGustKmh ?: windKmh ?: 0
     val severeWind = isSevereWind(windToKmh(gust.toFloat(), windUnit))
 
+    // Milliseconds since this background's first frame, not the frame clock itself: the frame
+    // clock counts from boot, and the renderers mix it with Floats (`timeMs / 1000f`, wrap01()),
+    // which only hold ~7 significant digits — after a day or two awake the animation would step
+    // in 16–64 ms jumps (R5). Restarting from zero when the screen is re-entered is harmless:
+    // particle positions are already arbitrary.
     var timeMs by remember { mutableLongStateOf(0L) }
     LaunchedEffect(Unit) {
+        var startMs = -1L
         while (true) {
-            withFrameMillis { timeMs = it }
+            withFrameMillis { frameMs ->
+                if (startMs < 0) startMs = frameMs
+                timeMs = frameMs - startMs
+            }
         }
     }
 
-    val hour = remember { Calendar.getInstance().get(Calendar.HOUR_OF_DAY) }
+    // The viewed place's hour, not the phone's (R6).
+    val hour = remember(timezone) { placeHourOfDay(timezone).toInt() }
     val isGoldenHour = hour in setOf(5, 6, 17, 18, 19, 20)
 
     val rainSeeds = remember(scene) { if (scene.rainIntensity != null) seeds(scene.rainIntensity.count) else emptyList() }
@@ -139,7 +150,7 @@ fun WeatherBackground(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(Brush.verticalGradient(conditionGradient(code, isDay)))
+                .background(Brush.verticalGradient(conditionGradient(code, isDay, timezone)))
         )
         Canvas(modifier = Modifier.fillMaxSize()) {
             when (scene) {

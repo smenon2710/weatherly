@@ -42,6 +42,7 @@ import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.AcUnit
 import androidx.compose.material.icons.filled.AccountBalance
 import androidx.compose.material.icons.filled.Air
+import androidx.compose.material.icons.filled.CloudOff
 import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.ChevronRight
@@ -96,6 +97,9 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.weatherly.util.placeHourOfDay
+import com.example.weatherly.util.nwsAreaList
+import com.example.weatherly.util.nwsSections
 import com.example.weatherly.util.precipWord
 import com.example.weatherly.data.advice.BriefingSection
 import com.example.weatherly.data.model.AlertSeverity
@@ -171,10 +175,10 @@ private fun toCelsius(v: Int, metric: Boolean): Int =
  * exact same WMO-code thresholds and calibration instead of maintaining a second copy.
  */
 @Composable
-fun conditionGradient(code: Int, isDay: Boolean): List<Color> {
+fun conditionGradient(code: Int, isDay: Boolean, timezone: String? = null): List<Color> {
     val isDark = LocalIsDarkTheme.current
     val base = MaterialTheme.colorScheme.background
-    return listOf(skyColor(code, isDay, isDark), base)
+    return listOf(skyColor(code, isDay, isDark, timezone), base)
 }
 
 /**
@@ -567,6 +571,24 @@ private fun SeverityDotCluster(alerts: List<WeatherAlert>, maxDots: Int = 4) {
         if (remaining > 0) {
             Text("+$remaining", color = TextSecondary, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
         }
+    }
+}
+
+/**
+ * Shown when the National Weather Service couldn't be reached on the last fetch
+ * (`WeatherData.alertsChecked` false), so "no alert strip" isn't mistaken for "no alerts" (R1b).
+ * Deliberately quiet — secondary text, no severity colour — since nothing is known to be wrong.
+ * Not shown outside NWS coverage: that answer counts as checked.
+ */
+@Composable
+fun AlertsUncheckedNote(modifier: Modifier = Modifier) {
+    Row(
+        modifier = modifier.fillMaxWidth().padding(horizontal = 4.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(Icons.Filled.CloudOff, contentDescription = null, tint = TextSecondary, modifier = Modifier.size(14.dp))
+        Spacer(Modifier.width(8.dp))
+        Text("Couldn't check weather alerts right now", color = TextSecondary, fontSize = 13.sp)
     }
 }
 
@@ -1086,7 +1108,9 @@ fun SparklineTile(data: MetricTileData, onClick: () -> Unit, modifier: Modifier 
  * The `sub` field encodes "Sunset HH:MM|TomorrowRise HH:MM".
  */
 @Composable
-fun SunTile(data: MetricTileData, isDay: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
+fun SunTile(
+    data: MetricTileData, isDay: Boolean, timezone: String?, onClick: () -> Unit, modifier: Modifier = Modifier
+) {
     val parts = data.sub?.split("|")?.associate {
         val kv = it.trim().split(" ", limit = 2)
         kv.getOrElse(0) { "" } to kv.getOrElse(1) { "" }
@@ -1115,8 +1139,8 @@ fun SunTile(data: MetricTileData, isDay: Boolean, onClick: () -> Unit, modifier:
                     val arcTL = Offset(cx - r, cy - r)
                     val arcSz = Size(r * 2f, r * 2f)
 
-                    val cal = Calendar.getInstance()
-                    val nowH = cal.get(Calendar.HOUR_OF_DAY) + cal.get(Calendar.MINUTE) / 60f
+                    // The viewed place's time, since sunrise/sunset are in its time (R6).
+                    val nowH = placeHourOfDay(timezone)
 
                     val frac: Float
                     val dotCol: Color
@@ -1460,7 +1484,7 @@ fun MetricsGrid(
         // ── Sky: Sunrise + Visibility + Moon Phase ────────────────────────────
         SectionLabel(Icons.Filled.WbTwilight, "Sky", Orange)
         Row(modifier = Modifier.height(IntrinsicSize.Max), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            m["Sunrise"]?.let { t -> SunTile(t, data.isDay, { click(t) }, Modifier.weight(1f).fillMaxHeight()) }
+            m["Sunrise"]?.let { t -> SunTile(t, data.isDay, data.timezone, { click(t) }, Modifier.weight(1f).fillMaxHeight()) }
             m["Visibility"]?.let { t -> ArcGaugeTile(t, { click(t) }, Modifier.weight(1f).fillMaxHeight()) }
         }
         m["Moon Phase"]?.let { t -> MoonTile(t, { click(t) }, Modifier.fillMaxWidth()) }
@@ -2438,24 +2462,50 @@ private fun AlertDetailContent(alert: WeatherAlert) {
             alert.certainty?.let { AlertBadge(it, fg) }
         }
     }
-    Spacer(Modifier.height(16.dp))
-    if (alert.description.isNotBlank()) {
-        Text(alert.description, color = TextPrimary, fontSize = 14.sp, lineHeight = 21.sp)
+    // When first, in a tinted box; then NWS's own sections, each under the same small heading
+    // as "What to do", all at one text size; the long area list and issuer last, as small print.
+    if (alert.effectiveLabel != null || alert.expiresLabel != null) {
+        Spacer(Modifier.height(14.dp))
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(12.dp))
+                .background(fg.copy(alpha = 0.08f))
+                .padding(horizontal = 14.dp, vertical = 4.dp)
+        ) {
+            alert.effectiveLabel?.let { DetailRow("Starts", it) }
+            alert.expiresLabel?.let { DetailRow("Ends", it) }
+        }
+    }
+    nwsSections(alert.description).forEach { section ->
+        Spacer(Modifier.height(16.dp))
+        section.heading?.let { AlertSectionLabel(it) }
+        Text(section.body, color = TextPrimary, fontSize = 15.sp, lineHeight = 22.sp)
     }
     alert.instruction?.takeIf { it.isNotBlank() }?.let {
         Spacer(Modifier.height(16.dp))
-        Text(
-            "WHAT TO DO", color = TextSecondary, fontSize = 11.sp,
-            fontWeight = FontWeight.SemiBold, letterSpacing = 0.8.sp
-        )
-        Spacer(Modifier.height(4.dp))
-        Text(it, color = TextPrimary, fontSize = 14.sp, lineHeight = 21.sp)
+        AlertSectionLabel("What to do")
+        Text(it, color = TextPrimary, fontSize = 15.sp, lineHeight = 22.sp)
     }
-    Spacer(Modifier.height(18.dp))
-    alert.senderName?.let { DetailRow("Issued by", it) }
-    alert.areaDesc?.let { DetailRow("Area", it) }
-    alert.effectiveLabel?.let { DetailRow("Effective", it) }
-    alert.expiresLabel?.let { DetailRow("In effect until", it) }
+    alert.areaDesc?.takeIf { it.isNotBlank() }?.let {
+        Spacer(Modifier.height(20.dp))
+        AlertSectionLabel("Areas")
+        Text(nwsAreaList(it), color = TextSecondary, fontSize = 13.sp, lineHeight = 19.sp)
+    }
+    alert.senderName?.let {
+        Spacer(Modifier.height(12.dp))
+        Text("Issued by $it", color = TextSecondary, fontSize = 13.sp)
+    }
+    Spacer(Modifier.height(8.dp))
+}
+
+@Composable
+private fun AlertSectionLabel(text: String) {
+    Text(
+        text.uppercase(), color = TextSecondary, fontSize = 11.sp,
+        fontWeight = FontWeight.SemiBold, letterSpacing = 0.8.sp,
+        modifier = Modifier.padding(bottom = 4.dp)
+    )
 }
 
 @Composable

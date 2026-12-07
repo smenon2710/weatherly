@@ -67,6 +67,10 @@ data class WeatherData(
     // Default required: ForecastCache deserializes old cached JSON (written before this field
     // existed) via Moshi's reflective adapter, which only fills in a missing key from a default.
     val alerts: List<WeatherAlert> = emptyList(),
+    // When this forecast was fetched from the network (epoch ms). Survives the repository's memory
+    // cache and ForecastCache, so a re-served forecast isn't treated as new. 0 for cached JSON
+    // written before this field existed.
+    val fetchedAt: Long = 0L,
     // False when the NWS request failed, so `alerts` being empty means "couldn't check", not "none
     // active" — alert tracking must skip the diff then (see WeatherRepository.alertsChecked()).
     // Defaults to true for cached JSON written before this field existed.
@@ -141,6 +145,7 @@ data class WeatherAlert(
     val instruction: String?,
     val areaDesc: String?,
     val senderName: String?,
+    // When the hazard starts (NWS "onset", else "effective"); see WeatherRepository.alertStartIso.
     val effectiveLabel: String?,
     val expiresLabel: String?,
     // Raw NWS values (e.g. "Immediate", "Likely") — null/"Unknown" means NWS didn't set one.

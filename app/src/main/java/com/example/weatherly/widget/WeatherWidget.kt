@@ -171,6 +171,9 @@ private fun resolveWidgetColors(context: Context): WColors {
 /** [data] is null only when there's truly nothing to show yet (never opened the app). */
 private data class LoadedWeather(val data: WeatherData?, val cachedAt: Long?)
 
+/** A forecast older than this gets the "Updated Xm ago" label even when just re-served. */
+private const val STALE_AFTER_MS = 5 * 60_000L
+
 class WeatherWidget : GlanceAppWidget() {
 
     override val sizeMode = SizeMode.Responsive(setOf(SMALL, MEDIUM, TALL, WIDE, LARGE, XLARGE))
@@ -180,7 +183,10 @@ class WeatherWidget : GlanceAppWidget() {
         val transparent = PreferencesStore(context).getWidgetTransparent()
         // Fast, local (SharedPreferences) read, done up front so the very first composition
         // below already has something real to show.
-        val cached = ForecastCache(context).load()
+        // The device-location slot only — never the app's, which may hold a city the user was
+        // browsing (A2).
+        val deviceCache = ForecastCache(context, ForecastCache.Slot.DEVICE)
+        val cached = deviceCache.load()
 
         provideContent {
             // Stale-while-revalidate: produceState's initial value is the cached forecast, shown
@@ -195,10 +201,13 @@ class WeatherWidget : GlanceAppWidget() {
             // in WidgetContent), just driving a second render instead of the first.
             val loaded by produceState(initialValue = LoadedWeather(cached?.first, cached?.second)) {
                 val fresh = fetchFreshWeather(context)
+                if (fresh != null) deviceCache.save(fresh)
                 // Only overwrite the cached render if the fetch actually produced something — a
                 // failed fetch or missing location leaves the cached (or empty) state as the
                 // final one, rather than replacing it with an identical or worse render.
-                if (fresh != null) value = LoadedWeather(fresh, cachedAt = null)
+                // A forecast re-served from the repository's memory cache can be up to 30 minutes
+                // old; label it like any other older forecast.
+                if (fresh != null) value = LoadedWeather(fresh, cachedAt = fresh.fetchedAt.takeIf { it > 0 && System.currentTimeMillis() - it >= STALE_AFTER_MS })
             }
             WidgetContent(loaded, colors, transparent)
         }
@@ -265,7 +274,7 @@ private fun WidgetContent(loaded: LoadedWeather, c: WColors, transparent: Boolea
     val backgroundModifier = if (data != null) {
         val bitmap = remember(data.currentIcon, data.isDay, c.isDark, c.bgColor, alpha) {
             renderGradientBitmap(
-                topColor = skyColor(data.currentIcon, data.isDay, c.isDark).copy(alpha = alpha),
+                topColor = skyColor(data.currentIcon, data.isDay, c.isDark, data.timezone).copy(alpha = alpha),
                 bottomColor = c.bgColor.copy(alpha = alpha),
                 widthPx = 4,
                 heightPx = 200,

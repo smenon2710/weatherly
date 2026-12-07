@@ -130,7 +130,7 @@ class WeatherRepository(private val context: Context) {
             val data = mapToWeatherData(
                 fetched.forecast, fetched.air, fetched.alerts.getOrNull(), alertsChecked(fetched.alerts),
                 fetched.tide, name, units
-            )
+            ).copy(fetchedAt = now)
             memoryCache = Cached(cacheKey, data, now)
             Result.success(data)
         } catch (e: CancellationException) {
@@ -540,7 +540,9 @@ class WeatherRepository(private val context: Context) {
                     instruction = p.instruction?.let { normalizeNwsText(it) },
                     areaDesc = p.areaDesc,
                     senderName = p.senderName,
-                    effectiveLabel = formatNwsTime(p.effective),
+                    // The hazard's start ("onset"), not when the message was issued: a Wind
+                    // Advisory issued at 6:35 PM for 9 AM tomorrow read "from 6:35 PM" (C1b).
+                    effectiveLabel = formatNwsTime(alertStartIso(p)),
                     // "ends" is when the hazard itself is expected to end; "expires" is only when
                     // the CAP message expires, which for long-duration products (e.g. a multi-day
                     // Flood Watch) is often much sooner than the actual hazard window and reads as
@@ -922,6 +924,9 @@ class WeatherRepository(private val context: Context) {
             // Open-Meteo's local "yyyy-MM-ddTHH:mm", so string order is time order.
             return hourTimes.indexOfLast { it <= currentTime }.coerceAtLeast(0)
         }
+
+        /** When an alert's hazard starts: NWS `onset`, else `effective` for products without one. */
+        internal fun alertStartIso(p: NwsAlertProperties): String? = p.onset ?: p.effective
 
         internal fun alertsChecked(result: Result<*>): Boolean {
             val e = result.exceptionOrNull() ?: return true
