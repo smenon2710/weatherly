@@ -31,6 +31,7 @@ import com.example.weatherly.location.LocationProvider
 import com.google.mlkit.genai.common.DownloadStatus
 import com.google.mlkit.genai.common.FeatureStatus
 import com.google.mlkit.genai.common.GenAiException
+import com.google.mlkit.genai.prompt.Feature
 import com.google.mlkit.genai.prompt.Generation
 import com.google.mlkit.genai.prompt.GenerativeModel
 import com.google.mlkit.genai.prompt.SystemInstruction
@@ -116,9 +117,14 @@ class NanoSpikeActivity : ComponentActivity() {
         if (nanoReady) {
             line("Base model: ${runCatching { nano.getBaseModelName() }.getOrElse { "? (${describe(it)})" }}")
             line("Token limit: ${runCatching { nano.getTokenLimit() }.getOrElse { "? (${describe(it)})" }}")
-            line("System prompt supported: ${runCatching { nano.isSystemPromptAvailable() }.getOrNull()}")
-            line("Thinking mode available: ${runCatching { nano.isThinkingModeAvailable() }.getOrNull()}")
-            runCatching { nano.warmup() }
+            val features = runCatching { nano.getAvailableFeatures() }.getOrNull()
+            line("System prompt supported: ${features?.let { Feature.SYSTEM_PROMPT in it }}")
+            line("Thinking mode available: ${features?.let { Feature.THINKING_MODE in it }}")
+            try {
+                nano.warmup()
+            } catch (e: Exception) {
+                line("Warmup failed: ${describe(e)}")
+            }
         } else {
             line("Nano is not usable on this device — running OpenRouter only.")
         }

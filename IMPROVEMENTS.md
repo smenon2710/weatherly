@@ -1891,3 +1891,25 @@ answered correctly, labelled "On-device AI"; no crashes. Unit tests 100/100, inc
 
 **Not verified:** the no-Nano, downloading and own-key paths on a screen; any non-Pixel phone. Open
 follow-ups are C1 and "Kotlin 2.4 upgrade" in `IMPROVEMENT_BACKLOG.md`.
+
+## Completed — Toolchain and Library Upgrade (2026-12-06, not yet released)
+
+**What changed.** Kotlin 2.2.10 → **2.5.0**, moved to AGP 9's built-in Kotlin (separate Kotlin
+Android plugin no longer applied; `android.builtInKotlin=false` and `android.newDsl=false` removed;
+`kotlinOptions` → top-level `kotlin { compilerOptions }`). Compose BOM 2026.06.01 → **2026.12.00**
+(Material 3 1.4.0 → 1.5.0, Compose 1.13). compileSdk 36 → **37.1** (required by those libraries);
+targetSdk unchanged at 36. core-ktx 1.19.1, lifecycle 2.11.1, fragment pin 1.9.1, Glance 1.2.0,
+WorkManager 2.12.0, coroutines 1.11.0, Moshi 1.15.2, ML Kit `genai-prompt` 1.0.0-beta5 (feature
+checks moved to `getAvailableFeatures()`). New lint error fixed: the debug-only
+`WidgetQaActivity` wrote its PNG on the main thread; now on `Dispatchers.IO`.
+
+**How it was verified.** Clean `test assembleDebug assembleRelease lint`: 100/100 tests, R8
+release build and lint pass. Debug build on the Pixel 9 Pro: weather screen, Wind Advisory sheet,
+a day's detail view, Settings, Back from each, and a typed chat question answered by on-device AI
+("On-device AI" label, correct Wind Advisory and gust figure); no crashes.
+
+**Left as warnings (Compose 1.13 deprecations, behaviour unchanged):** `PasswordVisualTransformation`
+in the Settings key field (Compose now prefers `SecureTextField`) and
+`rememberModalBottomSheetState` in `WeatherScreen.kt` (now `rememberBottomSheetState`). Both
+touch UI that was tuned on a device — the detail sheet's `skipPartiallyExpanded` fix in particular
+— so they should be changed with an on-device check, not as part of this upgrade.

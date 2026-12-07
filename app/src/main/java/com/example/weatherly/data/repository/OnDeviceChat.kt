@@ -5,6 +5,7 @@ import com.example.weatherly.data.model.ChatRole
 import com.google.mlkit.genai.common.DownloadStatus
 import com.google.mlkit.genai.common.FeatureStatus
 import com.google.mlkit.genai.common.GenAiException
+import com.google.mlkit.genai.prompt.Feature
 import com.google.mlkit.genai.prompt.Generation
 import com.google.mlkit.genai.prompt.GenerativeModel
 import com.google.mlkit.genai.prompt.SystemInstruction
@@ -116,11 +117,16 @@ class OnDeviceChat {
     private var systemPromptSupported: Boolean? = null
 
     private suspend fun supportsSystemPrompt(): Boolean =
-        systemPromptSupported ?: runCatching { model.isSystemPromptAvailable() }.getOrDefault(false)
-            .also { systemPromptSupported = it }
+        systemPromptSupported
+            ?: runCatching { Feature.SYSTEM_PROMPT in model.getAvailableFeatures() }.getOrDefault(false)
+                .also { systemPromptSupported = it }
 
     fun close() {
-        runCatching { model.close() }
+        try {
+            model.close()
+        } catch (_: Exception) {
+            // Already closed or never created; nothing to release.
+        }
     }
 
     internal companion object {

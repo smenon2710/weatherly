@@ -753,7 +753,7 @@ class WeatherRepository(private val context: Context) {
                 topEntry.value.toDouble() / nextCodes.size >= 0.6
             add(
                 if (!hasClearMajority) "Mixed conditions over the next few hours."
-                else when (topEntry!!.key) {
+                else when (topEntry.key) {
                     0, 1 -> "Clear skies for the next few hours."
                     2 -> "Partly cloudy for the next few hours."
                     3 -> "Overcast for the next few hours."

@@ -1,9 +1,10 @@
 import java.io.FileInputStream
 import java.util.Properties
+import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
 plugins {
+    // Kotlin is built into AGP 9; no separate org.jetbrains.kotlin.android plugin.
     id("com.android.application")
-    id("org.jetbrains.kotlin.android")
     id("org.jetbrains.kotlin.plugin.compose")
 }
 
@@ -20,7 +21,11 @@ val openRouterModel: String =
 
 android {
     namespace = "com.example.weatherly"
-    compileSdk = 36
+    // Compile against Android 17 (API 37.1), the minimum Compose BOM 2026.12 and current AndroidX
+    // require. targetSdk stays 36: the app's runtime behaviour doesn't change until it's raised.
+    compileSdk {
+        version = release(37) { minorApiLevel = 1 }
+    }
 
     defaultConfig {
         applicationId = "io.github.smenon2710.skyspeak"
@@ -82,14 +87,17 @@ android {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
-    kotlinOptions {
-        jvmTarget = "17"
+}
+
+kotlin {
+    compilerOptions {
+        jvmTarget.set(JvmTarget.JVM_17)
     }
 }
 
 dependencies {
     // Compose (versions managed by the BOM)
-    val composeBom = platform("androidx.compose:compose-bom:2026.06.01")
+    val composeBom = platform("androidx.compose:compose-bom:2026.12.00")
     implementation(composeBom)
     implementation("androidx.compose.ui:ui")
     implementation("androidx.compose.ui:ui-graphics")
@@ -98,10 +106,10 @@ dependencies {
     debugImplementation("androidx.compose.ui:ui-tooling")
     implementation("androidx.compose.ui:ui-tooling-preview")
 
-    implementation("androidx.core:core-ktx:1.17.0")
+    implementation("androidx.core:core-ktx:1.19.1")
     implementation("androidx.activity:activity-compose:1.13.0")
-    implementation("androidx.lifecycle:lifecycle-runtime-compose:2.10.0")
-    implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.10.0")
+    implementation("androidx.lifecycle:lifecycle-runtime-compose:2.11.1")
+    implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.11.1")
 
     // Direct pin, not a dependency this app uses directly (no Fragment usage anywhere, 100%
     // Compose): com.google.android.gms:play-services-base/-basement (transitives of
@@ -110,18 +118,18 @@ dependencies {
     // `gradle dependencyInsight --dependency androidx.fragment:fragment`. Forcing Gradle's
     // conflict resolution to a newer version here is what actually clears Play Console's
     // "outdated SDK version of androidx.fragment:fragment" vitals finding.
-    implementation("androidx.fragment:fragment:1.8.9")
+    implementation("androidx.fragment:fragment:1.9.1")
 
     // Networking
     implementation("com.squareup.retrofit2:retrofit:2.11.0")
     implementation("com.squareup.retrofit2:converter-moshi:2.11.0")
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
     debugImplementation("com.squareup.okhttp3:logging-interceptor:4.12.0")
-    implementation("com.squareup.moshi:moshi:1.15.1")
-    implementation("com.squareup.moshi:moshi-kotlin:1.15.1")
+    implementation("com.squareup.moshi:moshi:1.15.2")
+    implementation("com.squareup.moshi:moshi-kotlin:1.15.2")
 
     // Coroutines
-    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
+    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.11.0")
 
     // Unit tests
     testImplementation("junit:junit:4.13.2")
@@ -130,13 +138,13 @@ dependencies {
     implementation("com.google.android.gms:play-services-location:21.4.0")
 
     // Home-screen widget (Jetpack Glance)
-    implementation("androidx.glance:glance-appwidget:1.1.1")
+    implementation("androidx.glance:glance-appwidget:1.2.0")
 
     // Background weather-alert notifications (see notifications/WeatherAlertWorker.kt) —
     // periodic work survives process death/reboot without a BOOT_COMPLETED receiver of our own.
-    implementation("androidx.work:work-runtime-ktx:2.10.0")
+    implementation("androidx.work:work-runtime-ktx:2.12.0")
 
     // On-device Gemini Nano for AI chat, through ML Kit's Prompt API (data/repository/OnDeviceChat.kt).
-    // beta4, not beta5: beta5 is compiled with Kotlin 2.4 and this project is on 2.2.10.
-    implementation("com.google.mlkit:genai-prompt:1.0.0-beta4")
+    // beta5 and later are compiled with Kotlin 2.4+, so this needs the project's Kotlin at 2.4 or newer.
+    implementation("com.google.mlkit:genai-prompt:1.0.0-beta5")
 }

@@ -14,6 +14,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.FileOutputStream
 
@@ -141,7 +142,9 @@ class WidgetQaActivity : Activity() {
 
         val dir = File(getExternalFilesDir(null), "widget_qa").apply { mkdirs() }
         val file = File(dir, "${tier.name}.png")
-        FileOutputStream(file).use { out -> bitmap.compress(Bitmap.CompressFormat.PNG, 100, out) }
+        withContext(Dispatchers.IO) {
+            FileOutputStream(file).use { out -> bitmap.compress(Bitmap.CompressFormat.PNG, 100, out) }
+        }
         Log.i(TAG, "QA_SAVED ${file.absolutePath} opt=${tier.optW}x${tier.optH} real=${tier.realW}x${tier.realH}dp (${w}x${h}px)")
     }
 
