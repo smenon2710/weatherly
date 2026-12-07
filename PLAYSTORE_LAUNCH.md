@@ -1025,10 +1025,12 @@ the Day…").
 - [x] The widget updates and shows where the phone is, not a browsed city.
 - [x] Notifications, if on: the status notification says "Current location".
 - [x] Day detail, locations sheet, unit switch, Back from every screen; no crash or ANR.
-- [ ] **Then (pending, user doing it in Play Console):** Play Console → Testing → Closed testing → *Promote release* from Internal (same bundle,
+- [x] **Promoted to Closed testing and sent for review, 2026-12-07.** Same bundle (19, 1.0.18). Console asked for the release notes again on promotion; the same short notes were pasted. Was: Play Console → Testing → Closed testing → *Promote release* from Internal (same bundle,
   no rebuild).
 
 ### Stage 3 — Closed Testing (about 5–7 days)
+
+**In Google's review since 2026-12-07.** Record when it becomes Available to testers.
 Closed is for wider eyes, especially phones that aren't Pixels.
 - [ ] Ask testers on Samsung / OnePlus / Xiaomi to check: chat (on-device if their phone has it,
   otherwise the "needs on-device AI or your own key" note), notifications firing on a normal day,
