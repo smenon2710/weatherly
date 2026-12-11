@@ -3,6 +3,8 @@ package com.example.weatherly.data.advice
 import com.example.weatherly.data.model.HourEntry
 import com.example.weatherly.data.model.TipTone
 import com.example.weatherly.data.model.WeatherData
+import com.example.weatherly.data.model.isCelsius
+import com.example.weatherly.data.model.UnitSystem
 import java.util.Locale
 
 /** One titled paragraph of the Forecast Insight sheet. */
@@ -37,7 +39,7 @@ object ForecastBriefing {
         val now = w.currentTempC
         val feels = w.realFeelC
         // A feels-like gap only worth calling out once it's big enough to notice.
-        val gap = if (w.windUnit == "km/h") 2 else 4
+        val gap = if (w.isCelsius) 2 else 4
         parts += when {
             feels != null && feels - now >= gap -> "It's $now° right now, but it feels warmer — more like $feels°."
             feels != null && now - feels >= gap -> "It's $now° right now, but it feels cooler — more like $feels°."
@@ -144,7 +146,8 @@ object ForecastBriefing {
         val today = w.daily.firstOrNull() ?: return null
         val tomorrow = w.daily.getOrNull(1) ?: return null
         val look = Sky.of(tomorrow.icon)?.day ?: return null
-        val metric = w.windUnit == "km/h"
+        val metric = w.isCelsius
+        val kmh = w.windUnit != UnitSystem.IMPERIAL.windLabel
         val pop = tomorrow.precipProbMax ?: 0
         val kind = if ((tomorrow.snowfallSum ?: 0.0) > 0 || isSnow(tomorrow.icon)) "snow" else "rain"
         val parts = mutableListOf(
@@ -186,8 +189,8 @@ object ForecastBriefing {
         val windTomorrow = tomorrow.windMaxKmh
         val windToday = today.windMaxKmh
         if (windTomorrow != null && windToday != null) {
-            val windGap = if (metric) 15 else 10
-            val breezy = if (metric) 30 else 20
+            val windGap = if (kmh) 15 else 10
+            val breezy = if (kmh) 30 else 20
             if (windTomorrow - windToday >= windGap && windTomorrow >= breezy) {
                 parts += "It will be noticeably windier than today, with winds up to $windTomorrow ${w.windUnit}."
             } else if (windToday - windTomorrow >= windGap && windToday >= breezy) {

@@ -311,7 +311,7 @@ fun SettingsScreen(
                         SettingsGroup("Look") {
                             NavRow("Appearance", "${themeLabel(themePreference)} · ${if (appFont == AppFont.DEFAULT) "Default font" else appFont.label}") { page = SettingsPage.APPEARANCE }
                             RowDivider()
-                            NavRow("Units", if (units == UnitSystem.METRIC) "°C · km/h" else "°F · mph") { page = SettingsPage.UNITS }
+                            NavRow("Units", unitsLabel(units)) { page = SettingsPage.UNITS }
                             RowDivider()
                             NavRow("Widget", if (widgetTransparent) "See-through" else "Opaque") { page = SettingsPage.WIDGET }
                         }
@@ -352,7 +352,7 @@ fun SettingsScreen(
                             Column(Modifier.selectableGroup()) {
                                 AppFont.entries.forEachIndexed { i, font ->
                                     if (i > 0) RowDivider()
-                                    FontRow(font, selected = font == appFont, sample = if (units == UnitSystem.METRIC) "22°" else "72°") { onAppFontChange(font) }
+                                    FontRow(font, selected = font == appFont, sample = if (units.isCelsius) "22°" else "72°") { onAppFontChange(font) }
                                 }
                             }
                         }
@@ -372,13 +372,13 @@ fun SettingsScreen(
                     SettingsPage.UNITS -> {
                         SettingsGroup("Units") {
                             ChoiceRow(null) {
-                                OptionPill("°C · km/h", null, units == UnitSystem.METRIC,
-                                    { onUnitsChange(UnitSystem.METRIC) }, Modifier.weight(1f))
-                                OptionPill("°F · mph", null, units == UnitSystem.IMPERIAL,
-                                    { onUnitsChange(UnitSystem.IMPERIAL) }, Modifier.weight(1f))
+                                // °C · mph (versionCode 20): the UK mix — see UnitSystem.HYBRID.
+                                for (u in listOf(UnitSystem.METRIC, UnitSystem.HYBRID, UnitSystem.IMPERIAL)) {
+                                    OptionPill(unitsLabel(u), null, units == u, { onUnitsChange(u) }, Modifier.weight(1f))
+                                }
                             }
                         }
-                        PageNote("Rain is shown in mm or inches and snow in cm or inches, to match.")
+                        PageNote("Rain is shown in mm or inches and snow in cm or inches, to match. °C · mph keeps rain in mm and snow in cm, with visibility in miles, as in the UK.")
                     }
 
                     SettingsPage.WIDGET -> {
@@ -869,4 +869,11 @@ private fun openPlayStoreListing(context: Context) {
             Intent(Intent.ACTION_VIEW, Uri.parse("https://play.google.com/store/apps/details?id=$packageName"))
         )
     }
+}
+
+/** Short label for a unit choice, used on the Units page and in its summary row. */
+private fun unitsLabel(u: UnitSystem): String = when (u) {
+    UnitSystem.METRIC -> "°C · km/h"
+    UnitSystem.HYBRID -> "°C · mph"
+    UnitSystem.IMPERIAL -> "°F · mph"
 }

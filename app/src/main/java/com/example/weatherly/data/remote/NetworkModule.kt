@@ -15,7 +15,6 @@ object NetworkModule {
     private const val FORECAST_URL = "https://api.open-meteo.com/"
     private const val GEOCODING_URL = "https://geocoding-api.open-meteo.com/"
     private const val AIR_QUALITY_URL = "https://air-quality-api.open-meteo.com/"
-    private const val OPENROUTER_URL = "https://openrouter.ai/"
     private const val NWS_URL = "https://api.weather.gov/"
     private const val TIDE_URL = "https://api.tidesandcurrents.noaa.gov/"
 
@@ -45,15 +44,8 @@ object NetworkModule {
         .callTimeout(70, TimeUnit.SECONDS)
         .build()
 
-    val openRouterApi: OpenRouterApi by lazy {
-        Retrofit.Builder()
-            .baseUrl(OPENROUTER_URL)
-            .client(openRouterHttp)
-            .addConverterFactory(MoshiConverterFactory.create(moshi))
-            .build()
-            .create(OpenRouterApi::class.java)
-    }
-
+    // OpenRouter is called only through this raw streaming call (ChatRepository builds the
+    // request); the unused Retrofit interface for it was removed 2026-12-11.
     fun makeStreamingCall(request: Request): Call = openRouterHttp.newCall(request)
 
     // NWS requires a real identifying User-Agent — generic/missing UAs get throttled per their policy.

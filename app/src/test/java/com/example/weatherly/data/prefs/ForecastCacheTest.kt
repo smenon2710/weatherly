@@ -3,6 +3,7 @@ package com.example.weatherly.data.prefs
 import com.example.weatherly.data.model.DayEntry
 import com.example.weatherly.data.model.HourEntry
 import com.example.weatherly.data.model.WeatherData
+import com.example.weatherly.data.model.isCelsius
 import com.example.weatherly.util.ageText
 import com.squareup.moshi.Moshi
 import com.squareup.moshi.Types
@@ -56,7 +57,7 @@ class ForecastCacheTest {
         val json = mapAdapter.fromJson(ForecastCache.encode(weather(fetchedAt = 1_000L)))!!
         listOf(
             "alerts", "alertsChecked", "fetchedAt", "hourlyPrecipAmount", "hourlySnowfall",
-            "dewPointC", "timezone", "tides", "dayInsights"
+            "dewPointC", "timezone", "tides", "dayInsights", "tempUnit"
         ).forEach { json.remove(it) }
         @Suppress("UNCHECKED_CAST")
         (json["daily"] as List<MutableMap<String, Any?>>)[0].apply {
@@ -69,6 +70,8 @@ class ForecastCacheTest {
         assertTrue(old.alerts.isEmpty())
         assertTrue(old.alertsChecked)
         assertEquals(0L, old.fetchedAt)
+        // Written before °C-with-mph existed: km/h wind still means °C.
+        assertTrue(old.isCelsius)
     }
 
     @Test fun `unreadable JSON gives nothing rather than a crash`() {

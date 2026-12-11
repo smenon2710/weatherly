@@ -2302,3 +2302,47 @@ scale 1.3 or with 3-button navigation.
 The chat's empty state offered three example questions. "Packing for 4 days — what should I bring?"
 didn't get a correct answer from the AI chat (user-reported), so it was removed. The two left are
 "Best day this week for a long run?" and "What should I wear today?".
+
+## Completed — °C with mph Units (U1, first part) (2026-12-11, for versionCode 20)
+
+Settings → Units now offers three choices: °C · km/h, °C · mph and °F · mph. The new one is
+`UnitSystem.HYBRID`, checked against the two reference apps before writing any code:
+
+- **The Weather Company** (developer.weather.com, "Units of Measure", "Hybrid UK" column):
+  temperature °C, wind mph, rain mm, snow cm, pressure mb, visibility km, distance mi.
+- **AccuWeather** (support FAQ, "What are Hybrid Units"): temperature °C, precipitation mm, wind
+  mph, visibility miles, cloud ceiling ft, everything else metric. (Read through a summarised
+  fetch of the FAQ page, not verbatim.)
+
+They agree on °C, mph, mm, cm snow and mb/hPa; they differ on visibility. The app uses **miles**
+(AccuWeather, and The Weather Company's general distance unit). Tide heights stay in metres.
+Open-Meteo is simply asked for celsius + mph + mm.
+
+The real work was that about a dozen places decided "is this °C?" from `windUnit == "km/h"`,
+which °C-with-mph breaks (the 7-day range bar colours, the dew-point advisory, every widget
+temperature colour, `ForecastBriefing`'s thresholds) and that `WeatherAdvisor`, `WeatherRepository`'s
+tip and insight thresholds and the chat prompt's °F conversion keyed both temperature and wind off
+one METRIC/IMPERIAL flag. Now:
+
+- `WeatherData.tempUnit` records the temperature unit; read it through `WeatherData.isCelsius`,
+  which falls back to the wind unit only for a cache written before the field existed (old caches
+  were METRIC or IMPERIAL, where that held).
+- `UnitSystem.isCelsius`/`isMph`/`isMiles` replace `units == IMPERIAL` checks; temperature and
+  wind thresholds use their own flag.
+- Tests: hybrid temperature read as °C (5°C → "warm jacket", labelled "5°C"); hybrid wind read as
+  mph (30 mph gusts are gusty, 30 km/h aren't); `isCelsius` for new and old caches; the HYBRID
+  unit values; an old cache without `tempUnit` still loads as °C. 166/166 pass; lint clean.
+- Seen on the Pixel 9 Pro (debug build, Franklin Township): the Units page shows the three pills;
+  after choosing °C · mph the weather screen shows 9°, H:10° L:3°, feels like 4°, wind "gusts 17"
+  mph, precipitation 0 mm, visibility 17 mi (Open-Meteo's 27,200 m), with the summary row reading
+  "°C · mph". Widget, notification and chat not yet looked at in this mode.
+
+Setting each quantity separately (m/s, knots, km visibility with mph) stays in the backlog.
+
+## Completed — Dead Code Removal, Part 1 (2026-12-11, for versionCode 20)
+
+Removed code nothing called: the `MetricTile` composable (replaced long ago by the arc, sparkline
+and strip tiles), the `OpenRouterApi` Retrofit interface with `NetworkModule.openRouterApi` and its
+base URL, and `ChatCompletionResponse`/`ChatChoice` (chat only ever used the raw streaming call,
+`NetworkModule.makeStreamingCall`). `WeatherData.tips`/`buildTips()` are left for a separate change,
+since removing them changes the cached forecast's shape. Build, tests and lint pass.

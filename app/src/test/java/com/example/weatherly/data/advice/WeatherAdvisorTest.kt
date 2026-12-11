@@ -5,6 +5,7 @@ import com.example.weatherly.data.model.HourEntry
 import com.example.weatherly.data.model.TipTone
 import com.example.weatherly.data.model.UnitSystem
 import com.example.weatherly.data.model.WeatherData
+import com.example.weatherly.data.model.isCelsius
 import com.example.weatherly.data.model.WeatherTip
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -137,6 +138,37 @@ class WeatherAdvisorTest {
     // -------------------------------------------------------------------------
     // Jacket
     // -------------------------------------------------------------------------
+
+    // °C with mph (UnitSystem.HYBRID, versionCode 20): temperature is Celsius, wind is mph.
+    private fun hybrid(w: WeatherData) = w.copy(windUnit = "mph", tempUnit = "°C")
+
+    @Test fun `hybrid - temperature is read as Celsius`() {
+        val answer = WeatherAdvisor.advise(AdviceIntent.JACKET, hybrid(weather(feels = 5)), UnitSystem.HYBRID)
+        assertTrue(answer, answer.contains("warm jacket"))
+        assertTrue(answer, answer.contains("5°C"))
+    }
+
+    @Test fun `hybrid - wind is read as mph`() {
+        // 30 mph gusts are about 48 km/h: gusty. 30 km/h gusts are not.
+        val mph = WeatherAdvisor.advise(AdviceIntent.WALKING, hybrid(weather(wind = 20, gusts = 30)), UnitSystem.HYBRID)
+        val kmh = WeatherAdvisor.advise(AdviceIntent.WALKING, weather(wind = 20, gusts = 30), UnitSystem.METRIC)
+        assertTrue(mph, mph.contains("gusty"))
+        assertFalse(kmh, kmh.contains("gusty"))
+    }
+
+    @Test fun `isCelsius comes from the temperature unit, not the wind unit`() {
+        assertTrue(hybrid(weather()).isCelsius)
+        assertTrue(weather().isCelsius)                                       // old cache, km/h
+        assertFalse(weather().copy(windUnit = "mph").isCelsius)               // old cache, mph = °F
+        assertFalse(weather().copy(windUnit = "mph", tempUnit = "°F").isCelsius)
+    }
+
+    @Test fun `hybrid units are Celsius, mph, mm, cm snow and miles`() {
+        val u = UnitSystem.HYBRID
+        assertTrue(u.isCelsius); assertTrue(u.isMph); assertTrue(u.isMiles)
+        assertEquals("celsius", u.apiTemp); assertEquals("mph", u.apiWind); assertEquals("mm", u.apiPrecip)
+        assertEquals("cm", u.snowLabel); assertEquals("°C", u.tempLabel)
+    }
 
     @Test fun `jacket - freezing feels-like recommends heavy coat`() {
         assertTrue(advise(AdviceIntent.JACKET, weather(feels = -5)).contains("heavy coat"))

@@ -124,6 +124,7 @@ import com.example.weatherly.data.model.TipTone
 import com.example.weatherly.data.model.TrackedAlert
 import com.example.weatherly.data.model.WeatherAlert
 import com.example.weatherly.data.model.WeatherData
+import com.example.weatherly.data.model.isCelsius
 import com.example.weatherly.data.model.WeatherTip
 import com.example.weatherly.ui.theme.LocalBigTemperatureFont
 import com.example.weatherly.ui.theme.LocalIsDarkTheme
@@ -865,10 +866,8 @@ fun SharedTransitionScope.DailyCard(
     animatedVisibilityScope: AnimatedVisibilityScope,
     modifier: Modifier = Modifier
 ) {
-    // Derived rather than added as a new WeatherData field: windUnit is already set from
-    // UnitSystem.windLabel ("km/h" vs "mph") at fetch time, so it reliably reflects metric vs
-    // imperial without plumbing a whole extra field through the repository for this one use.
-    val metric = data.windUnit == "km/h"
+    // From the temperature unit, not windUnit: °C with mph (UnitSystem.HYBRID) is metric here.
+    val metric = data.isCelsius
     GlassCard(modifier.fillMaxWidth()) {
         Column {
             SectionLabel(Icons.Filled.CalendarMonth, "${data.daily.size}-day forecast", Green)
@@ -979,19 +978,6 @@ private fun TempRangeBar(low: Int, high: Int, weekMin: Int, weekMax: Int, curren
         if (currentC != null) {
             val cx = (((currentC - weekMin) / range) * w).coerceIn(h, w - h)
             drawCircle(color = dotColor, radius = h * 0.95f, center = Offset(cx, h / 2f))
-        }
-    }
-}
-
-@Composable
-fun MetricTile(data: MetricTileData, onClick: () -> Unit, modifier: Modifier = Modifier) {
-    GlassCard(modifier.height(118.dp), onClick = onClick) {
-        Column(modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.SpaceBetween) {
-            SectionLabel(data.icon, data.label, data.accent)
-            Column {
-                Text(data.value, color = TextPrimary, fontSize = 26.sp, fontWeight = FontWeight.Bold)
-                data.sub?.let { Text(it, color = TextSecondary, fontSize = 13.sp) }
-            }
         }
     }
 }
@@ -1725,7 +1711,7 @@ private fun buildMetricTiles(d: WeatherData): List<MetricTileData> = buildList {
     // alone — the same % means something very different at 50°F vs. 90°F. dewPointC is unit-
     // ambiguous like every other "C"-suffixed WeatherData field (see CLAUDE.md's Key invariants),
     // so it's converted to true Celsius before threshold comparison, same pattern as tempColor().
-    val metric = d.windUnit == "km/h"
+    val metric = d.isCelsius
     val dewC = d.dewPointC?.let { toCelsius(it, metric) }
     val humidityShortAdvisory = when {
         dewC == null -> null

@@ -24,5 +24,19 @@ enum class UnitSystem(
     val tideHeightLabel: String
 ) {
     METRIC("celsius", "kmh", "mm", "km/h", "mm", "cm", "km", "°C", "metric", "m"),
-    IMPERIAL("fahrenheit", "mph", "inch", "mph", "in", "in", "mi", "°F", "english", "ft")
+    IMPERIAL("fahrenheit", "mph", "inch", "mph", "in", "in", "mi", "°F", "english", "ft"),
+    // °C with mph (2026-12-11, for versionCode 20), as used in the UK. Checked against the two
+    // reference apps: The Weather Company's "Hybrid UK" units and AccuWeather's "Hybrid" units both
+    // give temperature in °C, wind in mph, rain in mm (snow in cm), pressure in mb/hPa. They differ
+    // on visibility (Weather Company km, AccuWeather miles); miles here, matching AccuWeather and
+    // the Weather Company's general distance unit. Tide heights stay in metres like the other
+    // non-wind lengths (AccuWeather: "all other measurements metric").
+    HYBRID("celsius", "mph", "mm", "mph", "mm", "cm", "mi", "°C", "metric", "m");
+
+    /** Temperatures are in °C. Not the same as "wind in km/h" since [HYBRID]. */
+    val isCelsius: Boolean get() = apiTemp == "celsius"
+    /** Wind speeds are in mph. */
+    val isMph: Boolean get() = apiWind == "mph"
+    /** Visibility and distances are in miles. */
+    val isMiles: Boolean get() = distanceLabel == "mi"
 }

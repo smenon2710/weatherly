@@ -210,7 +210,7 @@ class WeatherRepository(private val context: Context) {
         val window = (nowIndex until end).toList()
 
         fun visToUnit(meters: Double): Int =
-            if (units == UnitSystem.IMPERIAL) (meters / 1609.34).roundToInt() else (meters / 1000.0).roundToInt()
+            if (units.isMiles) (meters / 1609.34).roundToInt() else (meters / 1000.0).roundToInt()
 
         // Daily arrays — needed here to determine sunrise/sunset for hourly isDay computation.
         val dTimes = r.daily?.time ?: emptyList()
@@ -449,6 +449,7 @@ class WeatherRepository(private val context: Context) {
             currentRainMm = current?.rain?.let { it + (current.showers ?: 0.0) },
             currentSnowfall = current?.snowfall,
             snowUnit = units.snowLabel,
+            tempUnit = units.tempLabel,
             uvIndex = uvNow?.roundToInt(),
             uvLabel = uvNow?.let { uvLabel(it) },
             visibility = visMeters?.let { visToUnit(it) },
@@ -687,7 +688,7 @@ class WeatherRepository(private val context: Context) {
         val maxWind = ((nowIndex + 1) until end)
             .mapNotNull { rawHourly.windSpeed?.getOrNull(it) }
             .maxOrNull()?.roundToInt() ?: 0
-        val windThreshold = if (units == UnitSystem.IMPERIAL) 25 else 40
+        val windThreshold = if (units.isMph) 25 else 40
         if (maxWind >= windThreshold) add("Winds up to $maxWind $windUnit expected in the next few hours.")
 
         // "A few hours from now" reference point, reused by both the temperature-swing check
@@ -715,7 +716,7 @@ class WeatherRepository(private val context: Context) {
         // swing check below (which only fires on a large relative change, not an absolute
         // freezing threshold — a swing from 2° to -3° over a few hours would trip this one and
         // possibly not that one).
-        val freezeThreshold = if (units == UnitSystem.IMPERIAL) 32 else 0
+        val freezeThreshold = if (!units.isCelsius) 32 else 0
         if (currentTempC <= freezeThreshold || (laterHour != null && laterHour.tempC <= freezeThreshold)) {
             add("Freezing temperatures — dress warmly, watch for icy surfaces, and limit time outside if you can.")
         }
@@ -731,7 +732,7 @@ class WeatherRepository(private val context: Context) {
         // local-chat advice never disagree about what counts as worth mentioning.
         if (aqiNow != null && aqiNow > 150) add("Air quality is unhealthy right now — consider limiting time outdoors.")
 
-        val tempSwingThreshold = if (units == UnitSystem.IMPERIAL) 12 else 7
+        val tempSwingThreshold = if (!units.isCelsius) 12 else 7
         if (laterHour != null) {
             if (laterHour.tempC - currentTempC >= tempSwingThreshold) {
                 add("Warming up to ${laterHour.tempC}° by ${laterHour.hourLabel}.")
@@ -779,10 +780,10 @@ class WeatherRepository(private val context: Context) {
     ): List<WeatherTip> = buildList {
         val isSnow = code in 71..77 || code in 85..86
         val isRain = code in 51..67 || code in 80..82 || code in 95..99
-        val hot = if (units == UnitSystem.IMPERIAL) high >= 86 else high >= 30
-        val cold = if (units == UnitSystem.IMPERIAL) (low <= 32 || high <= 41) else (low <= 0 || high <= 5)
-        val windy = if (units == UnitSystem.IMPERIAL) (windMax ?: 0) >= 25 else (windMax ?: 0) >= 40
-        val mild = if (units == UnitSystem.IMPERIAL) high in 61..82 else high in 16..28
+        val hot = if (!units.isCelsius) high >= 86 else high >= 30
+        val cold = if (!units.isCelsius) (low <= 32 || high <= 41) else (low <= 0 || high <= 5)
+        val windy = if (units.isMph) (windMax ?: 0) >= 25 else (windMax ?: 0) >= 40
+        val mild = if (!units.isCelsius) high in 61..82 else high in 16..28
 
         when {
             isSnow -> add(WeatherTip("❄️", "Snow on the way — bundle up and take it slow.", TipTone.SNOW))
@@ -813,11 +814,11 @@ class WeatherRepository(private val context: Context) {
         // A second, more severe heat tier than buildTips()'s single "hot" threshold — genuine
         // excess-heat/heatwave territory (roughly NWS Excessive Heat Warning range), warranting
         // "stay indoors" rather than just "carry water", per user request to distinguish the two.
-        val veryHot = if (units == UnitSystem.IMPERIAL) high >= 100 else high >= 38
-        val hot = if (units == UnitSystem.IMPERIAL) high >= 86 else high >= 30
-        val cold = if (units == UnitSystem.IMPERIAL) (low <= 32 || high <= 41) else (low <= 0 || high <= 5)
-        val windy = if (units == UnitSystem.IMPERIAL) (windMax ?: 0) >= 25 else (windMax ?: 0) >= 40
-        val mild = if (units == UnitSystem.IMPERIAL) high in 61..82 else high in 16..28
+        val veryHot = if (!units.isCelsius) high >= 100 else high >= 38
+        val hot = if (!units.isCelsius) high >= 86 else high >= 30
+        val cold = if (!units.isCelsius) (low <= 32 || high <= 41) else (low <= 0 || high <= 5)
+        val windy = if (units.isMph) (windMax ?: 0) >= 25 else (windMax ?: 0) >= 40
+        val mild = if (!units.isCelsius) high in 61..82 else high in 16..28
 
         when {
             isSnow -> add(WeatherTip("❄️", "Snow expected — plan for slippery, slow-going conditions if you're headed out.", TipTone.SNOW))

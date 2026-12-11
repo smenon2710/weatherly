@@ -53,6 +53,7 @@ import com.example.weatherly.data.model.AlertSeverity
 import com.example.weatherly.data.model.HourEntry
 import com.example.weatherly.data.model.WeatherAlert
 import com.example.weatherly.data.model.WeatherData
+import com.example.weatherly.data.model.isCelsius
 import com.example.weatherly.data.prefs.ForecastCache
 import com.example.weatherly.data.prefs.PreferencesStore
 import com.example.weatherly.data.repository.WeatherRepository
@@ -497,7 +498,7 @@ private fun SmallWidget(mod: GlanceModifier, data: WeatherData?, c: WColors) {
                 Text(
                     "${data.currentTempC}°",
                     style = TextStyle(
-                        color = ColorProvider(widgetTempColor(data.currentTempC, data.windUnit == "km/h", c.isDark)),
+                        color = ColorProvider(widgetTempColor(data.currentTempC, data.isCelsius, c.isDark)),
                         fontSize = 22.sp,
                         fontWeight = FontWeight.Bold,
                     ),
@@ -575,7 +576,7 @@ private fun MorningFocus(data: WeatherData, c: WColors) {
         )
     }
     Spacer(GlanceModifier.height(1.dp))
-    val metric = data.windUnit == "km/h"
+    val metric = data.isCelsius
     Text(
         "High ${data.highTodayC}°",
         style = TextStyle(
@@ -608,7 +609,7 @@ private fun DaytimeFocus(data: WeatherData, c: WColors) {
         Text(
             "${data.currentTempC}°",
             style = TextStyle(
-                color = ColorProvider(widgetTempColor(data.currentTempC, data.windUnit == "km/h", c.isDark)),
+                color = ColorProvider(widgetTempColor(data.currentTempC, data.isCelsius, c.isDark)),
                 fontSize = 26.sp,
                 fontWeight = FontWeight.Bold,
             ),
@@ -658,7 +659,7 @@ private fun NightFocus(data: WeatherData, c: WColors) {
     // second line made it visible). Split into two explicit single-line Texts instead of relying
     // on wrapping to land the same way — deterministic, and each half also picks up its own true
     // widgetTempColor now rather than the high's color being applied to the low too.
-    val metric = data.windUnit == "km/h"
+    val metric = data.isCelsius
     Text(
         "H:${tomorrow.highC}°",
         style = TextStyle(
@@ -734,7 +735,7 @@ private fun TallWidget(
             // gone entirely, not just cropped).
             val upcoming = data.hourly.drop(1).take(3)
             if (upcoming.isNotEmpty()) {
-                val metric = data.windUnit == "km/h"
+                val metric = data.isCelsius
                 Spacer(GlanceModifier.defaultWeight())
                 Column(verticalAlignment = Alignment.CenterVertically) {
                     upcoming.forEach { entry ->
@@ -811,7 +812,7 @@ private fun WideWidget(mod: GlanceModifier, data: WeatherData?, c: WColors) {
                 // without crowding; re-verified via the QA harness that 3 fits cleanly.
                 val upcoming = data.hourly.drop(1).take(3)
                 if (upcoming.isNotEmpty()) {
-                    val metric = data.windUnit == "km/h"
+                    val metric = data.isCelsius
                     // Same fix as HourlyStrip: fillMaxWidth() + defaultWeight() per entry so the
                     // row always divides the actual available width, instead of a fixed-spacer
                     // sequence that overflows the card and clips the last entry (confirmed via a
@@ -878,7 +879,7 @@ private fun LargeWidget(
             // 6 entries (not 5) — user-requested (2026-08-21, real-device testing): LARGE has the
             // width to spare, and 6 divides the row more evenly than leaving a visibly wider gap
             // on the right with only 5.
-            HourlyStrip(data.hourly.take(6), data.windUnit == "km/h", c)
+            HourlyStrip(data.hourly.take(6), data.isCelsius, c)
             Spacer(GlanceModifier.defaultWeight())
             stalenessLabel(cachedAt)?.let {
                 Text(it, style = TextStyle(color = c.textSecondary, fontSize = 8.sp))
@@ -916,7 +917,7 @@ private fun XLargeWidget(
             // precip%) instead of LARGE's compact column strip — referencing another weather
             // app's widget design, user-requested, using this app's own wording ("Feels like",
             // not that app's trademarked term).
-            val metric = data.windUnit == "km/h"
+            val metric = data.isCelsius
             Column {
                 data.hourly.take(6).forEach { entry -> HourlyRow(entry, metric, c) }
             }
@@ -1001,7 +1002,7 @@ private fun LargeHeader(data: WeatherData, time: TimeOfDay, c: WColors) {
         // Right: chrono-dynamic key metric, plus the manual-refresh icon pinned to the far right
         // via this Row's own defaultWeight() + the inner Column's matching defaultWeight().
         Row(modifier = GlanceModifier.defaultWeight(), verticalAlignment = Alignment.Top) {
-            val metric = data.windUnit == "km/h"
+            val metric = data.isCelsius
             Column(modifier = GlanceModifier.defaultWeight()) {
                 when (time) {
                     TimeOfDay.MORNING -> {

@@ -15,10 +15,12 @@ enum class AdviceIntent { UMBRELLA, JACKET, WALKING, DRIVING, HIKING, CLOTHING }
 object WeatherAdvisor {
 
     fun advise(intent: AdviceIntent, w: WeatherData, units: UnitSystem): String {
-        val metric = units == UnitSystem.METRIC
+        // Temperature and wind units are separate since °C-with-mph (UnitSystem.HYBRID).
+        val metric = units.isCelsius
+        val kmh = !units.isMph
         val feelsC = toC(w.realFeelC ?: w.currentTempC, metric)
-        val windK = toKmh(w.windKmh ?: 0, metric)
-        val gustK = toKmh(w.windGustKmh ?: w.windKmh ?: 0, metric)
+        val windK = toKmh(w.windKmh ?: 0, kmh)
+        val gustK = toKmh(w.windGustKmh ?: w.windKmh ?: 0, kmh)
         val rainNext6 = rainNext6Hours(w)
         val rainLater = rainLaterToday(w)
         val rain = maxOf(rainNext6, rainLater)

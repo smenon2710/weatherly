@@ -27,6 +27,9 @@ data class WeatherData(
     val currentRainMm: Double? = null,
     val currentSnowfall: Double? = null,
     val snowUnit: String = "cm",
+    // "°C" or "°F" (UnitSystem.tempLabel). Null in a cache written before °C-with-mph existed
+    // (versionCode 20); read it through [isCelsius], never directly.
+    val tempUnit: String? = null,
     val uvIndex: Int?,
     val uvLabel: String?,
     val visibility: Int?,
@@ -208,3 +211,11 @@ data class DayEntry(
     // written before this field existed; same defaulting reason as WeatherData.alerts.
     val date: String? = null
 )
+
+/**
+ * Whether this forecast's temperatures are in °C. Use this, never `windUnit == "km/h"`: since
+ * UnitSystem.HYBRID (°C with mph) the wind unit no longer implies the temperature unit. A cache
+ * written before [WeatherData.tempUnit] existed only knew METRIC and IMPERIAL, where it did.
+ */
+val WeatherData.isCelsius: Boolean
+    get() = tempUnit?.let { it == "°C" } ?: (windUnit == "km/h")

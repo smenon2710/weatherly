@@ -32,15 +32,6 @@ data class ChatCompletionRequest(
     val stream: Boolean = false
 )
 
-data class ChatCompletionResponse(
-    val choices: List<ChatChoice>?,
-    val error: ChatApiError?
-)
-
-data class ChatChoice(
-    val message: ChatApiMessage?
-)
-
 data class ChatApiError(
     val message: String?,
     val code: Int? = null

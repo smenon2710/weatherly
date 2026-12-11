@@ -416,7 +416,7 @@ class ChatRepository {
  * alone Gemini Nano called an evening feeling like 30°F "comfortable" for grilling (2026-12-07). */
 internal fun tempWindByPartOfDay(hours: List<com.example.weatherly.data.model.HourEntry>, units: UnitSystem): List<String> {
     val unit = units.tempLabel
-    val toF: (Int) -> Double = { if (units == UnitSystem.IMPERIAL) it.toDouble() else it * 9.0 / 5 + 32 }
+    val toF: (Int) -> Double = { if (!units.isCelsius) it.toDouble() else it * 9.0 / 5 + 32 }
     return PrecipPeriods.of(hours).map { p ->
         val hs = p.hourIndexes.map { hours[it] }
         val lo = hs.minOf { it.tempC }; val hi = hs.maxOf { it.tempC }
