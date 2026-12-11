@@ -2393,6 +2393,20 @@ CDC source turned out to be retired. What shipped, in the Humidity detail sheet:
   caption). The hourly chart stays at the bottom. Seen on the Pixel: 5.9 g/m³ "Very dry" with the
   marker just inside the dry band; New Jersey "Moderate" with three of five steps filled. Not yet
   checked at font scale 1.3 or in light theme.
+
+## Review — Charts and Cards Smoke Test (2026-12-11)
+
+Every main-screen card and detail sheet opened on the Pixel 9 Pro (debug build, Franklin Township,
+overcast and dry, 9 °C) and judged as a user would, after the user questioned the Feels Like card.
+No code changed. Findings, as backlog items V1–V7 (`IMPROVEMENT_BACKLOG.md` §4b):
+
+- **Doesn't earn its place:** Feels Like card (repeats the hero; the useful feels-vs-actual chart
+  is hidden behind it) → V1. Precipitation card on a dry day (flat line, past-hour mm over a
+  future-chance graph, empty sheet) → V2. Visibility on a clear day → V6.
+- **Too plain or text-led:** Pressure (a number with no direction) → V3; Air quality and UV sheets
+  (single-colour bars, paragraph does the work) → V4, V5; the shared bar chart and the Moon text → V7.
+- **Good as is:** Next 24 hours, 7-day forecast, Daylight card and sheet, Wind sheet (the model for
+  the others), the UV | Humidity | Wind strip, the Humidity sheet's new panels.
 - `docs/privacy.html` (2026-12-11) lists CDC open data and the NWS state lookup.
 - Tests: `AbsoluteHumidityTest`, `RespiratoryLevelsTest`, and `ForecastCacheTest` (old caches
   without `respiratory` still load). 176/176 pass; lint clean.
