@@ -742,9 +742,15 @@ private fun SharedTransitionScope.WeatherContentBody(
                             modifier = Modifier.fillMaxWidth().padding(top = 4.dp)
                         )
                     }
-                    AttributionFooter(textColor = TextSecondary)
-                    // Room for the chat button, so it never covers the footer at the bottom.
-                    Spacer(Modifier.height(72.dp))
+                    // The chat button (56dp, 20dp in from the right) is kept clear of the footer
+                    // sideways, not by a tall blank band under it: a 72dp spacer here left about
+                    // 90dp of empty page after the last line (versionCode 19, S1), mostly while the
+                    // button was hidden anyway (it hides on scrolling down). 76dp each side keeps
+                    // the text centred and out from under the button at any font size.
+                    AttributionFooter(
+                        textColor = TextSecondary,
+                        modifier = Modifier.padding(horizontal = 76.dp)
+                    )
                 }
             }
         }

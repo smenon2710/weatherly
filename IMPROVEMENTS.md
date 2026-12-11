@@ -2263,3 +2263,42 @@ through all three tracks:
 **Live in Production, 2026-12-07:** approved the same day and seen on the Play Store that
 evening, replacing versionCode 17. Still open (in `IMPROVEMENT_BACKLOG.md`): delete the old
 shared OpenRouter key, check the live store page and Data safety section, watch Android Vitals.
+
+## Completed — Chat Rain Chances Say Which Window They Cover (C3) (2026-12-11, for versionCode 20)
+
+Seen 2026-12-07 in Miami: the chat strip said "5% rain in 6h" while the Umbrella chip answered
+"only a 22% chance of rain". Both were right — the strip is the peak over the next 6 hours, the
+local answers used the larger of that and today's remaining-hours `precipProbMax` — but side by side
+they read as a contradiction.
+
+- `WeatherAdvisor` keeps deciding on the larger figure (an umbrella is for the whole outing), but
+  every answer now says which window a number covers: "a 22% chance of rain later today (5% in the
+  next 6 hours)", or just "a 4% chance of rain in the next 6 hours" when the next 6 hours hold the
+  peak. Same for the jacket, walking, hiking and clothing answers (`Ctx.rainPhrase`/`rainFigure`).
+- The strip and the answers now read the 6-hour figure from one function,
+  `WeatherAdvisor.rainNext6Hours()`, so they can't drift apart.
+- When it is raining now but the forecast figure is low, the umbrella answer says "it's raining
+  now" instead of "a high chance of rain (10%)".
+- Tests (`WeatherAdvisorTest`): the Miami case; the next-6-hours-only case; every intent's quoted
+  percentages are either the strip's figure or labelled "later today"; raining now. 162/162 pass.
+- Seen on the Pixel 9 Pro (debug build, Franklin Township): strip "4% rain in 6h", Umbrella answer
+  "only a 4% chance of rain in the next 6 hours". The "later today" wording wasn't reachable on that
+  day's weather; it's covered by the tests only.
+
+## Completed — Blank Band at the Bottom of the Weather Screen (S1) (2026-12-11, for versionCode 20)
+
+Since versionCode 19 a fixed 72dp spacer after `AttributionFooter` kept the floating chat button off
+the footer, leaving about 90dp of empty page after "Support the developer" — mostly while the button
+was hidden anyway, since it hides on scrolling down. The spacer is gone; instead the footer has 76dp
+of side padding (the button's 56dp plus its 20dp margin), so the footer text never sits under the
+button at any font size and the page ends just above the navigation bar. On the Pixel 9 Pro the
+first footer line now wraps "(CC BY 4.0)" onto a second line. When the button shows at the very bottom
+of the page it may overlap the bottom-right corner of the last card slightly, as a floating button
+normally does. Seen on the Pixel 9 Pro (debug build) at the default font size; not yet checked at font
+scale 1.3 or with 3-button navigation.
+
+## Completed — Removed the "Packing for 4 days" Chat Example (2026-12-11, for versionCode 20)
+
+The chat's empty state offered three example questions. "Packing for 4 days — what should I bring?"
+didn't get a correct answer from the AI chat (user-reported), so it was removed. The two left are
+"Best day this week for a long run?" and "What should I wear today?".

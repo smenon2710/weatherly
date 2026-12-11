@@ -19,7 +19,9 @@ object WeatherAdvisor {
         val feelsC = toC(w.realFeelC ?: w.currentTempC, metric)
         val windK = toKmh(w.windKmh ?: 0, metric)
         val gustK = toKmh(w.windGustKmh ?: w.windKmh ?: 0, metric)
-        val rain = rainChance(w)
+        val rainNext6 = rainNext6Hours(w)
+        val rainLater = rainLaterToday(w)
+        val rain = maxOf(rainNext6, rainLater)
         val code = w.currentIcon
         // Real signal, not just a WMO-code guess: `rain` above is a type-agnostic precipitation
         // probability (Open-Meteo doesn't distinguish rain from snow in it), so a high reading
@@ -28,7 +30,7 @@ object WeatherAdvisor {
         val isSnowy = (w.currentSnowfall ?: 0.0) > 0.0 ||
             w.hourlySnowfall.take(3).sum() > 0.0 ||
             isSnowOrIce(code)
-        val ctx = Ctx(w, units, metric, feelsC, windK, gustK, rain, code, isSnowy)
+        val ctx = Ctx(w, units, metric, feelsC, windK, gustK, rain, rainNext6, rainLater, code, isSnowy)
 
         return when (intent) {
             AdviceIntent.UMBRELLA -> umbrella(ctx)
@@ -139,7 +141,10 @@ object WeatherAdvisor {
         val feelsC: Int,
         val windK: Int,
         val gustK: Int,
+        // The larger of the two windows below: what the advice is decided on.
         val rain: Int,
+        val rainNext6: Int,
+        val rainLater: Int,
         val code: Int,
         val isSnowy: Boolean
     ) {
@@ -148,6 +153,18 @@ object WeatherAdvisor {
         val windLabel = w.windKmh?.let { "$it ${w.windUnit}" } ?: "calm"
         // The user's own gust value and unit — gustK is converted for the thresholds only.
         val gustLabel = "${w.windGustKmh ?: w.windKmh ?: 0} ${w.windUnit}"
+        // Every rain figure says which window it covers (C3). The chat strip shows the next 6
+        // hours only ("5% rain in 6h"); an answer quoting today's later peak as a bare "22% chance
+        // of rain" read as a contradiction right under it.
+        private val laterIsHigher = rainLater > rainNext6
+        /** e.g. "22% later today, 5% in the next 6 hours" or "5% in the next 6 hours". */
+        val rainFigure: String =
+            if (laterIsHigher) "$rainLater% later today, $rainNext6% in the next 6 hours"
+            else "$rainNext6% in the next 6 hours"
+        /** e.g. "a 22% chance of rain later today (5% in the next 6 hours)". */
+        val rainPhrase: String =
+            if (laterIsHigher) "a $rainLater% chance of rain later today ($rainNext6% in the next 6 hours)"
+            else "a $rainNext6% chance of rain in the next 6 hours"
         // Visibility comes in the user's distance unit; the threshold is in km.
         val visibilityKm: Double? = w.visibility?.let {
             if (w.visibilityUnit == UnitSystem.IMPERIAL.distanceLabel) it * 1.609344 else it.toDouble()
@@ -161,14 +178,16 @@ object WeatherAdvisor {
         // "chance of precipitation" and would otherwise tell someone to grab an umbrella for snow.
         if (c.isSnowy) return "It's snow, not rain, so an umbrella won't do much good — wear waterproof " +
             "boots and watch your footing instead."
+        val windNote = if (c.windK >= 35) ", though with winds around ${c.windLabel} a rain jacket may hold up better." else "."
         return when {
+            // Raining now: a low forecast figure next to "high chance" read as nonsense.
+            isRainCode(c.code) && c.rain < 60 -> "Yes — it's raining now. Take an umbrella$windNote"
             c.rain >= 60 || isRainCode(c.code) ->
-                "Yes — there's a high chance of rain (${c.rain}%). Take an umbrella" +
-                    if (c.windK >= 35) ", though with winds around ${c.windLabel} a rain jacket may hold up better." else "."
+                "Yes — there's a high chance of rain (${c.rainFigure}). Take an umbrella$windNote"
             c.rain in 30..59 ->
-                "Maybe — about a ${c.rain}% chance of rain, so a compact umbrella is worth keeping with you."
+                "Maybe — ${c.rainPhrase}, so a compact umbrella is worth keeping with you."
             else ->
-                "Probably not needed — only a ${c.rain}% chance of rain. You can likely leave the umbrella at home."
+                "Probably not needed — only ${c.rainPhrase}. You can likely leave the umbrella at home."
         }
     }
 
@@ -182,7 +201,7 @@ object WeatherAdvisor {
         }
         val extra = when {
             c.isSnowy -> " It's snow, not rain — go for something waterproof and insulated."
-            c.rain >= 50 -> " Go for something water-resistant given the ${c.rain}% precipitation chance."
+            c.rain >= 50 -> " Go for something water-resistant given the precipitation chance (${c.rainFigure})."
             c.windK >= 35 -> " A windproof layer would help with the breeze (${c.windLabel})."
             else -> ""
         }
@@ -193,7 +212,7 @@ object WeatherAdvisor {
         if (isThunder(c.code)) return "Best to hold off — there are thunderstorms about. Wait until they pass before heading out."
         val cautions = buildList {
             if (c.isSnowy) add("snow underfoot, so watch your footing")
-            else if (c.rain >= 50) add("a ${c.rain}% chance of rain")
+            else if (c.rain >= 50) add(c.rainPhrase)
             if (c.feelsC >= 30) add("it's hot at ${c.feelsLabel}, so hydrate and take it easy")
             if (c.feelsC <= 2) add("it's cold at ${c.feelsLabel}, so wrap up well")
             if (c.gustK >= 45) add("gusty winds")
@@ -201,7 +220,7 @@ object WeatherAdvisor {
             if ((c.w.uvIndex ?: 0) >= 8 && c.w.isDay) add("very high UV — wear sunscreen")
         }
         return if (cautions.isEmpty()) {
-            "Good conditions for a walk or jog — feels like ${c.feelsLabel}, low precipitation chance (${c.rain}%), and winds are ${c.windLabel}."
+            "Good conditions for a walk or jog — feels like ${c.feelsLabel}, low precipitation chance (${c.rainFigure}), and winds are ${c.windLabel}."
         } else {
             "Doable, but keep in mind " + cautions.joinToString(", and ") +
                 ". Otherwise it feels like ${c.feelsLabel} with winds ${c.windLabel}."
@@ -229,7 +248,7 @@ object WeatherAdvisor {
         if (isThunder(c.code)) return "Not a good day for a hike — thunderstorms make exposed trails risky. Save it for clearer weather."
         val notes = buildList {
             if (c.isSnowy) add("snow could make trails icy or hard to follow — waterproof boots and poles help")
-            else if (c.rain >= 50) add("a ${c.rain}% rain chance could mean muddy, slippery trails")
+            else if (c.rain >= 50) add("rain (${c.rainFigure}) could mean muddy, slippery trails")
             if (c.feelsC >= 30) add("it's hot (${c.feelsLabel}) — start early, carry plenty of water")
             if (c.feelsC <= 2) add("it's cold (${c.feelsLabel}) — layer up and watch for ice")
             if ((c.w.uvIndex ?: 0) >= 8) add("UV is very high — hat, sunglasses and sunscreen")
@@ -237,7 +256,7 @@ object WeatherAdvisor {
         }
         val daylight = c.w.sunset?.let { " Daylight lasts until about $it." } ?: ""
         return if (notes.isEmpty()) {
-            "Great day for a hike — feels like ${c.feelsLabel}, low precipitation chance (${c.rain}%), and manageable winds.$daylight"
+            "Great day for a hike — feels like ${c.feelsLabel}, low precipitation chance (${c.rainFigure}), and manageable winds.$daylight"
         } else {
             "You can hike, just plan for " + notes.joinToString(", and ") + ".$daylight"
         }
@@ -254,7 +273,7 @@ object WeatherAdvisor {
         }
         val adds = buildList {
             if (c.isSnowy) add("it's snow rather than rain — waterproof, insulated boots are worth it")
-            else if (c.rain >= 50) add("bring a waterproof layer (${c.rain}% precipitation chance)")
+            else if (c.rain >= 50) add("bring a waterproof layer (precipitation chance ${c.rainFigure})")
             if ((c.w.uvIndex ?: 0) >= 8 && c.w.isDay) add("add sunglasses and sunscreen for the strong sun")
             if (c.windK >= 35) add("a windproof layer for the breeze")
         }
@@ -263,12 +282,13 @@ object WeatherAdvisor {
     }
 
     // --- helpers ----------------------------------------------------------
-    private fun rainChance(w: WeatherData): Int {
-        val next = w.hourly.take(6).mapNotNull { it.precipChance }
-        val hourlyMax = next.maxOrNull() ?: 0
-        val dailyMax = w.daily.firstOrNull()?.precipProbMax ?: 0
-        return maxOf(hourlyMax, dailyMax)
-    }
+    /** Peak chance over the next 6 hours: the same figure the chat strip shows ("in 6h"). */
+    internal fun rainNext6Hours(w: WeatherData): Int =
+        w.hourly.take(6).mapNotNull { it.precipChance }.maxOrNull() ?: 0
+
+    /** Today's peak over the hours still left today (WeatherRepository already trims elapsed
+     * hours from today's precipProbMax). */
+    private fun rainLaterToday(w: WeatherData): Int = w.daily.firstOrNull()?.precipProbMax ?: 0
 
     private fun toC(v: Int, metric: Boolean): Int =
         if (metric) v else ((v - 32) * 5.0 / 9.0).roundToInt()

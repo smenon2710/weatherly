@@ -6,6 +6,7 @@ import com.example.weatherly.data.model.TipTone
 import com.example.weatherly.data.model.UnitSystem
 import com.example.weatherly.data.model.WeatherData
 import com.example.weatherly.data.model.WeatherTip
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -79,6 +80,54 @@ class WeatherAdvisorTest {
 
     @Test fun `umbrella - clear sky with low rain chance says probably not`() {
         assertTrue(advise(AdviceIntent.UMBRELLA, weather(code = 0)).contains("Probably not"))
+    }
+
+    // C3: Miami, 2026-12-07 — the chat strip said "5% rain in 6h" while the Umbrella chip said
+    // "only a 22% chance of rain". Every figure an answer quotes must either be the strip's own
+    // 6-hour number or be labelled "later today".
+    private fun hours(vararg chances: Int) =
+        chances.mapIndexed { i, c -> HourEntry("${i + 1} PM", 20, 2, true, c) }
+
+    private fun today(pop: Int) =
+        listOf(DayEntry("Today", "Today", 25, 15, 2, "Cloudy", null, null, null, pop, null, null))
+
+    private val percent = Regex("(\\d+)%")
+
+    @Test fun `umbrella - later peak is labelled and the strip figure is quoted too (C3)`() {
+        val w = weather(code = 2, hourly = hours(5, 5, 3, 0, 0, 2, 22), daily = today(22))
+        val strip = WeatherAdvisor.rainNext6Hours(w)
+        val answer = advise(AdviceIntent.UMBRELLA, w)
+        assertEquals(5, strip)
+        assertTrue(answer, answer.contains("22% chance of rain later today"))
+        assertTrue(answer, answer.contains("5% in the next 6 hours"))
+    }
+
+    @Test fun `umbrella - when the next 6 hours hold the peak only that figure is quoted (C3)`() {
+        val w = weather(code = 2, hourly = hours(10, 40, 20), daily = today(25))
+        val answer = advise(AdviceIntent.UMBRELLA, w)
+        assertTrue(answer, answer.contains("40% chance of rain in the next 6 hours"))
+        assertEquals(listOf("40"), percent.findAll(answer).map { it.groupValues[1] }.toList())
+    }
+
+    @Test fun `every local answer's rain figures match the strip or say later today (C3)`() {
+        val w = weather(feels = 18, code = 2, hourly = hours(5, 5, 3, 0, 0, 2), daily = today(60))
+        val strip = WeatherAdvisor.rainNext6Hours(w)
+        for (intent in AdviceIntent.values()) {
+            val answer = advise(intent, w)
+            for (m in percent.findAll(answer)) {
+                val n = m.groupValues[1].toInt()
+                val after = answer.substring(m.range.last + 1)
+                assertTrue(
+                    "$intent: \"$answer\"",
+                    n == strip || after.startsWith(" later today") || after.startsWith(" chance of rain later today")
+                )
+            }
+        }
+    }
+
+    @Test fun `umbrella - raining now says so instead of a low forecast figure (C3)`() {
+        val answer = advise(AdviceIntent.UMBRELLA, weather(code = 61, hourly = hours(10, 5), daily = today(10)))
+        assertTrue(answer, answer.startsWith("Yes — it's raining now"))
     }
 
     @Test fun `umbrella - thunderstorm warns about wind`() {

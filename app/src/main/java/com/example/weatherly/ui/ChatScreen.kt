@@ -69,6 +69,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.weatherly.util.precipWord
 import com.example.weatherly.data.advice.AdviceIntent
+import com.example.weatherly.data.advice.WeatherAdvisor
 import com.example.weatherly.data.model.AnswerSource
 import com.example.weatherly.data.model.ChatMessage
 import com.example.weatherly.data.repository.AiAvailability
@@ -195,7 +196,8 @@ fun ChatScreen(
 private fun WeatherContextStrip(weather: WeatherData, units: UnitSystem) {
     // The peak over the next 6 hours only, labelled as such: mixing in today's figure made it
     // disagree, unlabelled, with the weather screen's Today row (C1d).
-    val rainChance = weather.hourly.take(6).mapNotNull { it.precipChance }.maxOrNull() ?: 0
+    // Same function the local answers use for their "in the next 6 hours" figure (C3).
+    val rainChance = WeatherAdvisor.rainNext6Hours(weather)
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -262,9 +264,11 @@ private fun EmptyState(availability: AiAvailability, onQueryClick: (String) -> U
             modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
+            // "Packing for 4 days — what should I bring?" was removed 2026-12-11: the AI chat
+            // didn't answer it correctly, and an example the app can't answer well shouldn't be
+            // offered as one.
             listOf(
                 "Best day this week for a long run?",
-                "Packing for 4 days — what should I bring?",
                 "What should I wear today?"
             ).forEach { query ->
                 Row(

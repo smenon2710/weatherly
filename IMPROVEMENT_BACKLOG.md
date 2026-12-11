@@ -27,14 +27,14 @@ its fixes are recorded in `IMPROVEMENTS.md`. The versionCode 18 fixes made on 20
 R5, R6, A2, A10, C1a/b/d, the background geocoding fix, the Settings and alert-sheet layout) are
 recorded there too, as is C1(c). versionCode 19 (1.0.18) shipped the chat fixes (C2) and the
 2026-12-07 additions; it was submitted to Production at 100% the same day. Already done for 20:
-the status notification comes back by itself after an update (`9d3bd20`, see `IMPROVEMENTS.md`).
+the status notification comes back by itself after an update (`9d3bd20`), and C3 (chat rain
+chances) and S1 (the blank band at the bottom of the weather screen) were fixed 2026-12-11 — see
+`IMPROVEMENTS.md`.
 Still open:
 
 | # | Problem | Where | Fix |
 |---|---|---|---|
 | C1 | **On-device chat: two paths not yet seen on a screen** (2026-12-06). PREPARING (Nano downloading) and OWN_KEY are unit-tested for the choice only. C1(c) is fixed (see `IMPROVEMENTS.md`). | `ChatViewModel` | Check both before release where a phone allows it. |
-| C3 | **Umbrella answer and chat strip quote different rain chances** (seen 2026-12-07, Miami, versionCode 19 release build on the emulator; older than 19). The strip above the chat said "5% rain in 6h"; the Umbrella chip answered "only a 22% chance of rain". Both are right for what they measure — `rainChance()` takes the larger of the next 6 hours and today's remaining-hours `precipProbMax`, the strip only the next 6 hours — but side by side they look like a contradiction. | `WeatherAdvisor.rainChance()`; `ChatScreen.kt` `WeatherContextStrip` | Say which window the number covers ("22% chance of rain later today"), or quote the next-6-hours figure and mention the later chance separately. Add a test that the two never show unexplained different numbers. Target versionCode 20. |
-| S1 | **Extra blank space at the bottom of the weather screen** (reported 2026-12-11, since versionCode 19). When chat moved from the top row to a floating button, a fixed `Spacer(Modifier.height(72.dp))` was added after `AttributionFooter` so the button can't cover the footer. On top of the footer's own 16dp vertical padding, this leaves a visibly empty band at the end of the page. The button also hides while scrolling down, so at the bottom it often isn't there to need the room. | `WeatherScreen.kt` (the spacer after `AttributionFooter`, about line 747) | Measure the band on the Pixel and the emulator first. Then size the gap to the button only (56dp button + 20dp offset, minus the footer's own padding), or put the footer beside the button instead of under it. Check at font scale 1.3, with gesture and 3-button navigation, and with the button shown and hidden. Target versionCode 20. |
 | — | **Not yet seen on a screen:** the "Couldn't check weather alerts right now" line (R1b) needs NWS to fail while the forecast loads; the R5 animation fix only shows after days of uptime. | — | Watch for both in testing. |
 
 ---
