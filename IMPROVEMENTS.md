@@ -2335,7 +2335,15 @@ one METRIC/IMPERIAL flag. Now:
 - Seen on the Pixel 9 Pro (debug build, Franklin Township): the Units page shows the three pills;
   after choosing °C · mph the weather screen shows 9°, H:10° L:3°, feels like 4°, wind "gusts 17"
   mph, precipitation 0 mm, visibility 17 mi (Open-Meteo's 27,200 m), with the summary row reading
-  "°C · mph". Widget, notification and chat not yet looked at in this mode.
+  "°C · mph". Also checked on the Pixel the same day, still in °C · mph:
+  - **Chat:** strip "9°C · 4% rain in 6h"; Jacket chip "It feels like 4°C — a warm jacket";
+    on-device AI asked "How cold and windy is it this afternoon?" answered "8–10°C and feeling
+    like 4°C… winds up to 12 mph with gusts up to 20 mph".
+  - **Status notification:** "9° · Overcast" / "Current location · H:10° L:3°" (read with
+    `dumpsys notification`, and seen in the shade beside the Play Store copy's own).
+  - **Widget** (`WidgetQaActivity`, all 14 renders): every size shows °C (9°, H:10° L:3°, feels
+    like 4–5°), coloured by the °C bands — 9–10° green, 7–8° pale blue. Before this change the
+    widget would have read 9 as °F (about −13°C) and drawn it in the coldest blue.
 
 Setting each quantity separately (m/s, knots, km visibility with mph) stays in the backlog.
 
