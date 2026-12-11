@@ -57,7 +57,7 @@ class ForecastCacheTest {
         val json = mapAdapter.fromJson(ForecastCache.encode(weather(fetchedAt = 1_000L)))!!
         listOf(
             "alerts", "alertsChecked", "fetchedAt", "hourlyPrecipAmount", "hourlySnowfall",
-            "dewPointC", "timezone", "tides", "dayInsights", "tempUnit"
+            "dewPointC", "timezone", "tides", "dayInsights", "tempUnit", "respiratory"
         ).forEach { json.remove(it) }
         @Suppress("UNCHECKED_CAST")
         (json["daily"] as List<MutableMap<String, Any?>>)[0].apply {

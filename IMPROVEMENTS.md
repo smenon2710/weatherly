@@ -2354,3 +2354,49 @@ and strip tiles), the `OpenRouterApi` Retrofit interface with `NetworkModule.ope
 base URL, and `ChatCompletionResponse`/`ChatChoice` (chat only ever used the raw streaming call,
 `NetworkModule.makeStreamingCall`). `WeatherData.tips`/`buildTips()` are left for a separate change,
 since removing them changes the cached forecast's shape. Build, tests and lint pass.
+
+## Completed — Absolute Humidity and CDC Respiratory Illness Level (H1, phases 1–2) (2026-12-11, for versionCode 20)
+
+A research note proposed 0–10 "flu", "allergy" and "migraine" scores from weighted formulas. After
+reviewing it the plan was: keep the facts, drop the scores. The weights were invented, a "replica"
+of AccuWeather's index isn't possible (its formula isn't public), temperature was counted twice
+(absolute humidity already depends on it), pollen data exists only for Europe, and the proposed
+CDC source turned out to be retired. What shipped, in the Humidity detail sheet:
+
+- **Absolute humidity** (`util/AbsoluteHumidity.kt`): grams of water per m³ from the current
+  temperature (true °C) and relative humidity, Magnus form with Bolton's constants. Checked against
+  reference tables: 20 °C/50% → 8.64 (8.65), 0 °C/100% → 4.85, 30 °C/80% → 24.3, −10 °C/50% → 1.18
+  (relative to liquid water, as weather RH is reported — the first test wrongly used the over-ice
+  figure). Below 6 g/m³ the sheet adds: "That's very dry air. Research links air this dry to cold
+  and flu viruses surviving longer and spreading more easily. The weather doesn't make anyone ill by
+  itself…" (Shaman & Kohn, PNAS 2009, for the link; the 6 g/m³ figure is from the research note and
+  still to be checked — backlog H1).
+- **CDC respiratory illness level** (`data/advice/RespiratoryLevels.kt`, `data/remote/CdcApi.kt`,
+  `data/prefs/RespiratoryCache.kt`): CDC's weekly "Level of Acute Respiratory Illness (ARI) Activity
+  by State" (data.cdc.gov `f3zz-zga5`, emergency-department visits for colds, flu, RSV and COVID-19,
+  updated Fridays, CDC's own labels Very Low…Very High). Checked live: newest week 2026-12-05, 57
+  geographies, New Jersey "Moderate", Florida "Data Unavailable"; the certificate carries SCTs.
+  Sentence: "Respiratory illness activity in New Jersey is moderate, according to the CDC (week
+  ending Dec 5) — based on emergency-department visits for colds, flu, RSV and COVID-19."
+  - The state comes from NWS `points/{lat},{lon}` — NWS already gets the coordinates for alerts;
+    404 outside the US means no line. Cached per rounded point.
+  - CDC is asked for every state at once and cached 12 hours (stale rows used up to 7 days after a
+    failed fetch), so the request carries no location. A state without a reading, or one missing
+    from the newest week, shows nothing rather than an old week.
+  - Rejected: Delphi `fluview` (V3 returns nothing after 2026-09-22, "retired"); CDC's ILI
+    activity-level dataset `6svj-q4zv` (archived October 2024).
+- **Made visual the same day** (user: "the humidity detail is text heavy"): the Humidity sheet got
+  its own layout, `HumidityDetailContent`. The dew-point text is cut to two sentences, then a
+  "COLD & FLU CONDITIONS" section with two tinted panels: absolute humidity (value and band in a
+  pill, a 0–20 g/m³ dry/moderate/humid bar with a marker, one-line caption) and respiratory illness
+  (CDC level in a pill, the state as a subtitle, a five-step Very Low…Very High meter, source
+  caption). The hourly chart stays at the bottom. Seen on the Pixel: 5.9 g/m³ "Very dry" with the
+  marker just inside the dry band; New Jersey "Moderate" with three of five steps filled. Not yet
+  checked at font scale 1.3 or in light theme.
+- `docs/privacy.html` (2026-12-11) lists CDC open data and the NWS state lookup.
+- Tests: `AbsoluteHumidityTest`, `RespiratoryLevelsTest`, and `ForecastCacheTest` (old caches
+  without `respiratory` still load). 176/176 pass; lint clean.
+- Seen on the Pixel 9 Pro (debug build, Franklin Township, °C · mph): "Absolute humidity is
+  5.9 g/m³" (9 °C at 67%: correct) with the dry-air paragraph, and the New Jersey "moderate" CDC
+  line for the week ending Dec 5. Not yet seen: a non-US place (no CDC line expected) or a
+  state marked "Data Unavailable".

@@ -22,6 +22,9 @@ import com.example.weatherly.data.model.TipTone
 import com.example.weatherly.data.model.UnitSystem
 import com.example.weatherly.data.model.WeatherAlert
 import com.example.weatherly.data.model.WeatherData
+import com.example.weatherly.data.model.RespiratoryActivity
+import com.example.weatherly.data.prefs.RespiratoryCache
+import com.example.weatherly.data.advice.RespiratoryLevels
 import com.example.weatherly.data.model.WeatherTip
 import com.example.weatherly.data.remote.NetworkModule
 import com.example.weatherly.util.TideStations
@@ -56,6 +59,11 @@ class WeatherRepository(private val context: Context) {
     private val airQualityApi = NetworkModule.airQualityApi
     private val nwsApi = NetworkModule.nwsApi
     private val tideApi = NetworkModule.tideApi
+    private val cdcApi = NetworkModule.cdcApi
+    private val respiratoryCache = RespiratoryCache(context)
+    // US state per rounded point ("" = outside NWS coverage), so the NWS lookup runs once per
+    // place per process rather than on every refresh.
+    private val stateByPoint = java.util.concurrent.ConcurrentHashMap<String, String>()
 
     private data class Cached(val key: String, val data: WeatherData, val timestamp: Long)
     private var memoryCache: Cached? = null
@@ -124,13 +132,16 @@ class WeatherRepository(private val context: Context) {
                             ?.let { station to it }
                     }
                 }
-                Fetched(f.await(), a.await(), n.await(), t.await())
+                // CDC respiratory-illness level for the place's state (H1 phase 2). Never fails
+                // the weather fetch, like NWS and tides above.
+                val r = async { runCatching { respiratoryFor(lat, lon) }.getOrNull() }
+                Fetched(f.await(), a.await(), n.await(), t.await(), r.await())
             }
             val name = placeName ?: reverseGeocode(lat, lon)
             val data = mapToWeatherData(
                 fetched.forecast, fetched.air, fetched.alerts.getOrNull(), alertsChecked(fetched.alerts),
                 fetched.tide, name, units
-            ).copy(fetchedAt = now)
+            ).copy(fetchedAt = now, respiratory = fetched.respiratory)
             memoryCache = Cached(cacheKey, data, now)
             Result.success(data)
         } catch (e: CancellationException) {
@@ -157,6 +168,32 @@ class WeatherRepository(private val context: Context) {
         }
     }
 
+    /**
+     * CDC's respiratory-illness level for the US state containing (lat, lon), or null (H1 phase 2).
+     * The state comes from NWS's points lookup — NWS already gets these coordinates for alerts, so
+     * the location goes nowhere new; it answers 404 outside the US, which is the "US only" gate.
+     * The CDC feed is fetched for every state at once and cached ([RespiratoryCache]), so the
+     * request to CDC carries no location.
+     */
+    private suspend fun respiratoryFor(lat: Double, lon: Double): RespiratoryActivity? {
+        val key = "%.2f,%.2f".format(Locale.US, lat, lon)
+        val code = stateByPoint[key] ?: try {
+            val state = nwsApi.getPoint("%.4f,%.4f".format(Locale.US, lat, lon))
+                .properties?.relativeLocation?.properties?.state.orEmpty()
+            state.also { stateByPoint[key] = it }
+        } catch (e: HttpException) {
+            // 404: not a US point. Remember that; other errors are retried next time.
+            if (e.code() == 404) "".also { stateByPoint[key] = it } else return null
+        }
+        val state = RespiratoryLevels.stateName(code) ?: return null
+        val now = System.currentTimeMillis()
+        val rows = respiratoryCache.fresh(now)
+            ?: runCatching { cdcApi.ariByState() }.getOrNull()?.also { respiratoryCache.save(it, now) }
+            ?: respiratoryCache.fresh(now, RespiratoryCache.STALE_OK_MS)
+            ?: return null
+        return RespiratoryLevels.pick(rows, state)
+    }
+
     private fun isTransient(e: Exception): Boolean =
         (e is HttpException && e.code() in 500..599) || e is IOException
 
@@ -172,7 +209,8 @@ class WeatherRepository(private val context: Context) {
         val forecast: OpenMeteoResponse,
         val air: AirQualityResponse?,
         val alerts: Result<NwsAlertsResponse>,
-        val tide: Pair<TideStation, TidePredictionsResponse>?
+        val tide: Pair<TideStation, TidePredictionsResponse>?,
+        val respiratory: RespiratoryActivity?
     )
 
     /** A failure is returned as such (not an empty list) so the search sheet can say it couldn't

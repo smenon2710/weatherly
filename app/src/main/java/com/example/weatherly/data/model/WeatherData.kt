@@ -30,6 +30,9 @@ data class WeatherData(
     // "°C" or "°F" (UnitSystem.tempLabel). Null in a cache written before °C-with-mph existed
     // (versionCode 20); read it through [isCelsius], never directly.
     val tempUnit: String? = null,
+    // CDC's weekly respiratory-illness level for the place's US state (H1 phase 2, versionCode
+    // 20). Null outside the US, when CDC has no reading, or when it couldn't be reached.
+    val respiratory: RespiratoryActivity? = null,
     val uvIndex: Int?,
     val uvLabel: String?,
     val visibility: Int?,

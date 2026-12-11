@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -124,6 +125,15 @@ import com.example.weatherly.data.model.TipTone
 import com.example.weatherly.data.model.TrackedAlert
 import com.example.weatherly.data.model.WeatherAlert
 import com.example.weatherly.data.model.WeatherData
+import com.example.weatherly.data.advice.RespiratoryLevels
+import com.example.weatherly.util.absoluteHumidity
+import com.example.weatherly.util.absoluteHumidityBand
+import com.example.weatherly.util.absoluteHumidityNote
+import com.example.weatherly.util.absoluteHumidityValue
+import com.example.weatherly.util.AH_SCALE_MAX
+import com.example.weatherly.util.DRY_AIR_G_PER_M3
+import com.example.weatherly.util.HUMID_AIR_G_PER_M3
+import com.example.weatherly.data.model.RespiratoryActivity
 import com.example.weatherly.data.model.isCelsius
 import com.example.weatherly.data.model.WeatherTip
 import com.example.weatherly.ui.theme.LocalBigTemperatureFont
@@ -167,6 +177,10 @@ private fun tempColor(celsius: Int): Color = when {
     celsius <= 28 -> Color(0xFFCD9A6B)
     else -> Color(0xFFC58587)
 }
+
+/** Like [toCelsius] without rounding, for formulas (absolute humidity) where a degree matters. */
+private fun toCelsiusExact(v: Int, metric: Boolean): Double =
+    if (metric) v.toDouble() else (v - 32) * 5.0 / 9.0
 
 private fun toCelsius(v: Int, metric: Boolean): Int =
     if (metric) v else ((v - 32) * 5.0 / 9.0).roundToInt()
@@ -1460,6 +1474,10 @@ sealed interface DetailSheet {
         val tideEvents: List<TideEvent>? = null,
         // The week's days, for the "Daylight" sheet's sunrise/sunset list.
         val sunDays: List<DayEntry>? = null,
+        // "Humidity" sheet only (H1, versionCode 20): absolute humidity in g/m³ and CDC's
+        // respiratory-illness level for the place's US state.
+        val absoluteHumidity: Double? = null,
+        val respiratory: RespiratoryActivity? = null,
     ) : DetailSheet
 
     data class Alert(val alert: WeatherAlert) : DetailSheet
@@ -1540,7 +1558,17 @@ fun MetricsGrid(
         GlassCard(Modifier.fillMaxWidth()) {
             Row(modifier = Modifier.fillMaxWidth()) {
                 m["UV Index"]?.let { t -> PrimaryStatCell(t, Modifier.weight(1f)) { click(t) } }
-                m["Humidity"]?.let { t -> PrimaryStatCell(t, Modifier.weight(1f)) { click(t) } }
+                m["Humidity"]?.let { t ->
+                    PrimaryStatCell(t, Modifier.weight(1f)) {
+                        // Absolute humidity from the current temperature in true °C — never the
+                        // user's unit — and relative humidity.
+                        val ah = data.humidity?.let { rh ->
+                            absoluteHumidity(toCelsiusExact(data.currentTempC, data.isCelsius), rh.toDouble())
+                        }
+                        onMetricClick(DetailSheet.Metric(t.icon, t.accent, t.label, t.value, t.description, t.chart,
+                            absoluteHumidity = ah, respiratory = data.respiratory))
+                    }
+                }
                 m["Wind"]?.let { t ->
                     PrimaryStatCell(t, Modifier.weight(1f)) {
                         onMetricClick(DetailSheet.Metric(
@@ -1730,14 +1758,13 @@ private fun buildMetricTiles(d: WeatherData): List<MetricTileData> = buildList {
     // sheet's full description can never disagree about which band the current reading is in.
     add(MetricTileData(Icons.Filled.WaterDrop, "Humidity", d.humidity?.let { "$it%" } ?: "--",
         d.cloudCoverPct?.let { "Cloud $it%" }, Cyan,
-        "Relative humidity is ${d.humidity ?: 0}%" + (d.cloudCoverPct?.let { ", with $it% cloud cover" } ?: "") +
-            ". Higher humidity makes warm air feel hotter and cold air feel colder." +
+        // Kept short since versionCode 20: the sheet now shows absolute humidity and the CDC level
+        // as visuals below this text (HumidityDetailContent), and the old dew-point paragraph made
+        // the sheet a wall of text. Still names the dew point's band and which way is drier.
+        "Relative humidity is ${d.humidity ?: 0}%" + (d.cloudCoverPct?.let { ", with $it% cloud cover" } ?: "") + "." +
             (d.dewPointC?.let {
-                " Dew point is $it°${humidityShortAdvisory?.let { l -> " ($l)" } ?: ""} — a more reliable measure " +
-                    "of how muggy the air actually feels than humidity alone. Dew point is the temperature air " +
-                    "would need to cool to for dew to form: the higher it is, the more moisture is in the air " +
-                    "and the stickier it feels, regardless of the actual temperature; the lower it is, the drier " +
-                    "and more comfortable it feels."
+                " Dew point is $it°${humidityShortAdvisory?.let { l -> " (${l.lowercase()})" } ?: ""}: the " +
+                    "temperature at which dew would form. The lower it is, the drier the air feels."
             } ?: ""),
         chart(d.hourlyHumidity, "%"),
         gaugeFraction = d.humidity?.let { it / 100f },
@@ -1854,6 +1881,126 @@ private fun DefaultMetricContent(sheet: DetailSheet.Metric) {
     sheet.chart?.let { chart ->
         Spacer(Modifier.height(22.dp))
         MetricBarChart(chart, sheet.accent)
+    }
+}
+
+// ── Humidity: text, then cold-and-flu visuals (H1, versionCode 20) ──────────────
+
+@Composable
+private fun HumidityDetailContent(sheet: DetailSheet.Metric) {
+    DefaultMetricContent(sheet.copy(chart = null))
+    if (sheet.absoluteHumidity != null || sheet.respiratory != null) {
+        Spacer(Modifier.height(22.dp))
+        Text("COLD & FLU CONDITIONS", color = TextSecondary, fontSize = 11.sp,
+            fontWeight = FontWeight.SemiBold, letterSpacing = 0.8.sp)
+        Spacer(Modifier.height(10.dp))
+        sheet.absoluteHumidity?.let { AbsoluteHumidityPanel(it) }
+        sheet.respiratory?.let {
+            if (sheet.absoluteHumidity != null) Spacer(Modifier.height(10.dp))
+            RespiratoryPanel(it)
+        }
+    }
+    sheet.chart?.let { chart ->
+        Spacer(Modifier.height(22.dp))
+        MetricBarChart(chart, sheet.accent)
+    }
+}
+
+/** A tinted rounded box holding one of the cold-and-flu visuals. */
+@Composable
+private fun InfoPanel(content: @Composable ColumnScope.() -> Unit) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(14.dp))
+            .background(TextSecondary.copy(alpha = 0.08f))
+            .padding(14.dp),
+        content = content
+    )
+}
+
+/** Panel heading: a name (and optional subtitle) on the left, the reading as a tinted pill on the right. */
+@Composable
+private fun PanelHeader(title: String, pill: String, pillColor: Color, subtitle: String? = null) {
+    Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text(title, color = TextPrimary, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+            subtitle?.let { Text(it, color = TextSecondary, fontSize = 12.sp) }
+        }
+        Spacer(Modifier.width(8.dp))
+        Text(pill, color = pillColor, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1,
+            modifier = Modifier
+                .clip(RoundedCornerShape(50))
+                .background(pillColor.copy(alpha = 0.16f))
+                .padding(horizontal = 10.dp, vertical = 3.dp))
+    }
+}
+
+/** Dry-to-humid bar, 0–20 g/m³, with a marker at the reading. */
+@Composable
+private fun AbsoluteHumidityPanel(ah: Double) {
+    val band = absoluteHumidityBand(ah)
+    val bandColor = when (band) { "Very dry" -> Amber; "Moderate" -> Green; else -> Cyan }
+    val track = TextSecondary.copy(alpha = 0.14f)
+    val marker = TextPrimary
+    val dryEnd = (DRY_AIR_G_PER_M3 / AH_SCALE_MAX).toFloat()
+    val humidStart = (HUMID_AIR_G_PER_M3 / AH_SCALE_MAX).toFloat()
+    val at = (ah / AH_SCALE_MAX).toFloat().coerceIn(0f, 1f)
+    InfoPanel {
+        PanelHeader("Absolute humidity", "${absoluteHumidityValue(ah)} · $band", bandColor)
+        Spacer(Modifier.height(14.dp))
+        // Decorative: the header already says the value and band in words.
+        Canvas(Modifier.fillMaxWidth().height(16.dp)) {
+            val h = 8.dp.toPx()
+            val y = (size.height - h) / 2f
+            val r = CornerRadius(h / 2f)
+            drawRoundRect(track, Offset(0f, y), Size(size.width, h), r)
+            // The three bands, faintly; the band the reading is in, stronger.
+            val bands = listOf(Triple(0f, dryEnd, Amber), Triple(dryEnd, humidStart, Green), Triple(humidStart, 1f, Cyan))
+            bands.forEach { (from, to, c) ->
+                val active = at >= from && (at < to || (to == 1f && at <= 1f))
+                drawRoundRect(c.copy(alpha = if (active) 0.85f else 0.30f),
+                    Offset(size.width * from + 1.dp.toPx(), y), Size(size.width * (to - from) - 2.dp.toPx(), h), r)
+            }
+            val cx = (size.width * at).coerceIn(size.height / 2f, size.width - size.height / 2f)
+            drawCircle(marker, radius = size.height / 2f - 1.dp.toPx(), center = Offset(cx, size.height / 2f))
+        }
+        Spacer(Modifier.height(4.dp))
+        Row(Modifier.fillMaxWidth()) {
+            Text("Very dry", color = TextSecondary, fontSize = 11.sp, modifier = Modifier.weight(1f))
+            Text("Moderate", color = TextSecondary, fontSize = 11.sp, textAlign = TextAlign.Center, modifier = Modifier.weight(1f))
+            Text("Humid", color = TextSecondary, fontSize = 11.sp, textAlign = TextAlign.End, modifier = Modifier.weight(1f))
+        }
+        Spacer(Modifier.height(10.dp))
+        Text(absoluteHumidityNote(ah), color = TextSecondary, fontSize = 13.sp, lineHeight = 18.sp)
+    }
+}
+
+/** CDC's five-step respiratory-illness scale with this week's step filled. */
+@Composable
+private fun RespiratoryPanel(a: RespiratoryActivity) {
+    val stepColors = listOf(Green, Teal, Amber, Orange, Coral)
+    val step = RespiratoryLevels.step(a.level)
+    val color = stepColors.getOrElse(step) { TextSecondary }
+    val empty = TextSecondary.copy(alpha = 0.14f)
+    InfoPanel {
+        PanelHeader("Respiratory illness", a.level, color, subtitle = a.state)
+        Spacer(Modifier.height(14.dp))
+        Row(Modifier.fillMaxWidth().height(10.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            stepColors.forEachIndexed { i, c ->
+                Box(
+                    Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(5.dp))
+                        .background(if (i <= step) c.copy(alpha = if (i == step) 1f else 0.45f) else empty)
+                )
+            }
+        }
+        Spacer(Modifier.height(4.dp))
+        Row(Modifier.fillMaxWidth()) {
+            Text("Very low", color = TextSecondary, fontSize = 11.sp, modifier = Modifier.weight(1f))
+            Text("Very high", color = TextSecondary, fontSize = 11.sp, textAlign = TextAlign.End, modifier = Modifier.weight(1f))
+        }
+        Spacer(Modifier.height(10.dp))
+        Text(RespiratoryLevels.caption(a), color = TextSecondary, fontSize = 13.sp, lineHeight = 18.sp)
     }
 }
 
@@ -2427,6 +2574,7 @@ fun DetailSheetContent(sheet: DetailSheet, onAlertSelected: (WeatherAlert) -> Un
                 "Moon Phase"    -> MoonDetailContent(sheet)
                 "Tides"         -> TideDetailContent(sheet)
                 "Daylight"      -> DaylightDetailContent(sheet)
+                "Humidity"      -> HumidityDetailContent(sheet)
                 else            -> DefaultMetricContent(sheet)
             }
             is DetailSheet.Alert -> AlertDetailContent(sheet.alert)

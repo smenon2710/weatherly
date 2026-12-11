@@ -17,6 +17,9 @@ object NetworkModule {
     private const val AIR_QUALITY_URL = "https://air-quality-api.open-meteo.com/"
     private const val NWS_URL = "https://api.weather.gov/"
     private const val TIDE_URL = "https://api.tidesandcurrents.noaa.gov/"
+    // CDC open data (Socrata). Certificate Transparency checked 2026-12-11: the certificate
+    // carries SCTs, as targetSdk 37 requires.
+    private const val CDC_URL = "https://data.cdc.gov/"
 
     private val moshi: Moshi = Moshi.Builder()
         .add(KotlinJsonAdapterFactory())
@@ -69,4 +72,5 @@ object NetworkModule {
     }
 
     val tideApi: TideApi by lazy { retrofit(TIDE_URL).create(TideApi::class.java) }
+    val cdcApi: CdcApi by lazy { retrofit(CDC_URL).create(CdcApi::class.java) }
 }

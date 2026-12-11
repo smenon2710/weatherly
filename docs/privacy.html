@@ -30,7 +30,7 @@
 <body>
 
 <h1>Privacy Policy — SkySpeak</h1>
-<p class="updated">Last updated: December 7, 2026</p>
+<p class="updated">Last updated: December 11, 2026</p>
 
 <p>
   SkySpeak: Weather Chat ("SkySpeak", "the app") is a weather application
@@ -133,7 +133,9 @@
     <strong><a href="https://www.weather.gov" target="_blank" rel="noopener">U.S. National Weather Service</a></strong>
     (<code>api.weather.gov</code>) — receives your location coordinates (including in the
     background, if you've enabled either notification feature above) to check for active
-    official weather advisories (e.g. severe weather warnings, air quality alerts) in your area.
+    official weather advisories (e.g. severe weather warnings, air quality alerts) in your area,
+    and, from version 1.0.19, to look up which U.S. state the location is in (for the CDC
+    respiratory illness level below).
     This is a free, public U.S. government service; only U.S. locations receive advisory data,
     since the Service does not cover other countries. See the
     <a href="https://www.weather.gov/privacy" target="_blank" rel="noopener">National Weather Service privacy policy</a>.
@@ -145,6 +147,13 @@
     nearest NOAA tide station (within about 10 km of the location) to return today's tide
     times. Your coordinates are not sent; the nearest station is worked out on your phone
     from a list built into the app. For inland and non-U.S. locations, NOAA is not contacted.
+  </li>
+  <li>
+    <strong><a href="https://data.cdc.gov" target="_blank" rel="noopener">U.S. Centers for Disease Control and Prevention (CDC) open data</a></strong>
+    (<code>data.cdc.gov</code>) — from version 1.0.19, the app downloads CDC's weekly level of
+    respiratory illness activity for every U.S. state at once, at most about twice a day, and
+    picks your state's level on your phone. Nothing about you or your location is sent in
+    this request.
   </li>
   <li>
     <strong>Your phone's geocoding service</strong> — when the app or the widget shows
@@ -187,8 +196,9 @@
 <h2>Data stored on your device</h2>
 <p>The following is kept only in the app's local storage on your phone and never transmitted to the developer:</p>
 <ul>
-  <li>Your selected unit system (metric/imperial) and saved locations</li>
+  <li>Your selected units and saved locations</li>
   <li>The most recent successful forecast, cached so the app opens instantly offline</li>
+  <li>The CDC's latest respiratory illness levels for all U.S. states (public data, from version 1.0.19)</li>
   <li>Your OpenRouter API key, if you choose to enter one in Settings (only ever sent to OpenRouter itself, when a chat question goes to the AI model)</li>
   <li>The list of weather alerts last seen (so the app can tell you when one ends); version 1.0.16 and earlier also kept a count of today's AI chat requests, for the daily limit on its built-in key</li>
 </ul>
