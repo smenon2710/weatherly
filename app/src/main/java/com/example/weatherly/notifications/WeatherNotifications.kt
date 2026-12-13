@@ -139,10 +139,17 @@ object WeatherNotifier {
      * channel) against any sound/vibration/heads-up on the periodic updates. */
     fun notifyWeatherStatus(context: Context, data: WeatherData) {
         if (!hasPermission(context)) return
-        val notification = NotificationCompat.Builder(context, WeatherNotificationChannels.WEATHER_STATUS)
+        // N1: the most useful line collapsed, the rest when expanded — see StatusNotificationText.
+        val text = StatusNotificationText.build(data)
+        val builder = NotificationCompat.Builder(context, WeatherNotificationChannels.WEATHER_STATUS)
             .setSmallIcon(R.drawable.ic_launcher_foreground)
-            .setContentTitle("${data.currentTempC}° · ${data.condition}")
-            .setContentText("${data.locationName} · H:${data.highTodayC}° L:${data.lowTodayC}°")
+            .setContentTitle(text.title)
+            .setContentText(text.collapsed)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(text.lines.joinToString("\n")))
+        // The header's time is when the forecast was fetched ("Updated 3:40 PM" in effect), not
+        // when the notification was last re-posted.
+        if (data.fetchedAt > 0L) builder.setWhen(data.fetchedAt).setShowWhen(true)
+        val notification = builder
             .setPriority(NotificationCompat.PRIORITY_LOW)
             .setOngoing(true)
             .setOnlyAlertOnce(true)

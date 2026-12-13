@@ -100,6 +100,8 @@ Not started. Roughly smallest first.
 
 ### 4a. Added 2026-12-11: notification detail, absolute humidity and illness risk, hybrid units
 
+N1 (status notification detail) was done 2026-12-12 — see `IMPROVEMENTS.md`.
+
 Requested 2026-12-11. **Getting it right matters more than shipping it:** each item is checked
 against how AccuWeather and The Weather Channel (weather.com) handle the same thing, and against the
 published research behind it. If the app can't back a figure, it leaves the figure out rather than
@@ -108,7 +110,6 @@ before any code.
 
 | # | Item | Notes | Reference check first | Effort |
 |---|---|---|---|---|
-| N1 | **More detail in the status notification** | Today `WeatherNotifier.notifyWeatherStatus()` shows only "temp° · condition" and "Current location · H:… L:…". Candidates: feels-like, the next rain/snow start ("Rain likely from 4 PM", from the same hourly data `PrecipPeriods` uses), wind/gusts when notable, UV and AQI when high, the active alert name, and "Updated 3:40 PM". Use `BigTextStyle` for the expanded view and keep the collapsed line short. Every figure must match what the app shows for the same fetch. The text comes only from the background worker's current-location fetch, so no new data or permission is needed. | Which fields AccuWeather's and weather.com's persistent notifications show, and in what order. Keep to what fits Android's collapsed and expanded layouts. | 1 day |
 | H1 | **Cold and flu context — remaining phases** | Plan agreed 2026-12-11 after reviewing a research note that proposed 0–10 "flu / allergy / migraine" scores: keep the facts, drop invented scores. **Done for versionCode 20 (see `IMPROVEMENTS.md`):** phase 1, absolute humidity in the Humidity sheet with a cautious dry-air sentence below 6 g/m³; phase 2, CDC's weekly respiratory-illness level for the US state — split out of the Humidity sheet into its own "Illness activity" card and sheet on 2026-12-12. **Still open:** (a) confirm the 6 g/m³ dry-air threshold against the literature (Shaman & Kohn 2009 and follow-ups; the 2026-12-11 search for it was refused by the search tool); (b) phase 3, optional: a pressure-change sentence using the 24-hour change (`past_hours=24`), worded as "some people notice headaches", no migraine score — the Pressure sheet's trend (V3, `PressureTrend`) is the place for it; (c) maybe let the chat and the day insights mention very dry air or a High/Very High CDC level. **Not doing:** combined 0–10 scores (made-up weights; AccuWeather's formula isn't public, so it can't be "replicated"); allergy/pollen until a real US pollen source exists (Open-Meteo pollen is Europe-only; Google's Pollen API is paid past a free allowance); Delphi `fluview` (V3 stopped serving data after 2026-09-22). | Threshold citation; for (c), wording reviewed like the alerts rules. | Half a day each |
 | U1 | **More unit choices (remainder)** | °C · mph (`UnitSystem.HYBRID`) shipped for versionCode 20 (2026-12-11, see `IMPROVEMENTS.md`). Still open if wanted: setting each quantity separately (e.g. m/s or knots for wind, km visibility with mph wind). The Weather Company's API offers four fixed sets (English, Metric, Metric SI with m/s, Hybrid UK), so a fourth preset (m/s) may be enough. | Check whether AccuWeather and The Weather Channel apps let you set units one by one. | 1 day |
 

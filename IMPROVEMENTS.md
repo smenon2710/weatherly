@@ -2407,6 +2407,21 @@ No data or cache change: `WeatherData.respiratory` already carried everything.
 
 **Verified:** `assembleDebug` and `test` (176 tests, 0 failures). On the Pixel 9 Pro, debug build (`.debug` app id, the Play Store copy untouched), Franklin Township, NJ, 2026-12-12 night, 3 °C, 46%: the card shows "Moderate · Colds, flu, RSV & COVID-19 · New Jersey" with the third step filled; its sheet shows the dry-air pointer (2.7 g/m³); the Humidity sheet shows dew point −7°, 2.7 g/m³ "Very dry", the caption and the chart. Not yet checked: light theme, font scale 1.3 with JetBrains Mono, and a place outside the US (card should be absent).
 
+## Completed — More Detail in the Status Notification (N1) (2026-12-12, for versionCode 20)
+
+The ongoing weather-status notification showed only "temp° · condition" and "Current location · H:… L:…" — the place name was always the literal "Current location", since background checks no longer reverse-geocode.
+
+**Reference check (2026-12-12):** AccuWeather's Android persistent notification has shown little more than the temperature since a 2022 change ([9to5Google](https://9to5google.com/2022/04/13/accuweather-weather-notifications-subscription/), [AccuWeather FAQ](https://www.accuweather.com/en/weather-news/accuweather-app-faq/765568)); The Weather Channel's "ongoing temperature" option appears to have been removed (user forum reports, e.g. [Samsung Community](https://us.community.samsung.com/t5/Galaxy-S25/Weatherbug-does-not-display-data-in-status-bar/m-p/3338591/highlight/true)). No richer layout to match, so the design follows Android's own collapsed/expanded split.
+
+**Change:** new `notifications/StatusNotificationText.kt` builds the text; `WeatherNotifier.notifyWeatherStatus()` posts it.
+- Title unchanged: "3° · Clear sky".
+- Collapsed line: the single most useful thing — an active alert ("Wind Advisory until Tomorrow, 6:00 PM", "+N more" when several), else rain or snow on the way (`PrecipOutlook`'s sentence, the same words as the app's card), else "Feels like −2° · H:10° L:2°".
+- Expanded (`BigTextStyle`): feels-like and high/low first, then only the lines that apply — the alert, rain or snow, today's gusts when ≥ 40 km/h ("Windy: gusts up to 30 mph today", via `windAdvisory`, in the user's unit), UV ≥ 6 in the next 12 hours ("UV high (7) around 2 PM"), AQI > 100 ("Air quality 151 · Unhealthy").
+- The header time is the forecast's `fetchedAt`, so it reads as "updated at".
+No new data, permission or network call: it uses the background worker's existing fetch.
+
+**Verified:** `assembleDebug`, `test` — 197 tests, 0 failures (new: `StatusNotificationTextTest` — quiet day, rain coming, alert over rain, wind/UV/AQI thresholds in mph). On the Pixel 9 Pro (debug app, reinstalled so `PackageReplacedReceiver` re-posted it): "3° · Clear sky · now" / "Feels like -2° · H:10° L:2°" for a clear night in Franklin Township. The rain, alert, wind, UV and AQI lines weren't seen on a device — the notification follows the phone's real location, where none applied.
+
 ## Completed — Air Quality and UV by Band, Visibility Only When Poor, Chart Scale (V4–V7) (2026-12-12, for versionCode 20)
 
 The rest of the 2026-12-11 chart and card review (backlog V4–V7).
