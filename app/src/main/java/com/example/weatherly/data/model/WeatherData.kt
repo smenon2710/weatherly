@@ -94,6 +94,9 @@ data class WeatherData(
     // Null for every inland location — see TideStations.nearest()'s coastal gate. Present only
     // when a NOAA CO-OPS tide-prediction station is within range of the resolved coordinates.
     val tides: TideInfo? = null,
+    // Current visibility in metres, unrounded (V6): `visibility` is whole km or miles, which
+    // shows fog as "0 km". Null in a cache written before it existed.
+    val visibilityMeters: Double? = null,
     // IANA zone id (e.g. "America/New_York") this forecast was resolved to — drives the hero's
     // live local-time display. Same defaulting reason as `alerts`.
     val timezone: String? = null

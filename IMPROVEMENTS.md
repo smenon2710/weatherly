@@ -2407,6 +2407,20 @@ No data or cache change: `WeatherData.respiratory` already carried everything.
 
 **Verified:** `assembleDebug` and `test` (176 tests, 0 failures). On the Pixel 9 Pro, debug build (`.debug` app id, the Play Store copy untouched), Franklin Township, NJ, 2026-12-12 night, 3 °C, 46%: the card shows "Moderate · Colds, flu, RSV & COVID-19 · New Jersey" with the third step filled; its sheet shows the dry-air pointer (2.7 g/m³); the Humidity sheet shows dew point −7°, 2.7 g/m³ "Very dry", the caption and the chart. Not yet checked: light theme, font scale 1.3 with JetBrains Mono, and a place outside the US (card should be absent).
 
+## Completed — Air Quality and UV by Band, Visibility Only When Poor, Chart Scale (V4–V7) (2026-12-12, for versionCode 20)
+
+The rest of the 2026-12-11 chart and card review (backlog V4–V7).
+
+**V4 — Air quality sheet coloured by EPA band.** All bars were one yellow and a paragraph explained the index. New `AqiDetailContent`: the reading, one line of advice (the tile's `aqiAdvice`), an EPA band scale 0–50–100–150–200–300–500 with a marker and the band named in its colour (`BandScale`, equal-width bands like AirNow's), the next 24 hours' bars each coloured by its band from a zero baseline, and one line saying what the index measures.
+
+**V5 — UV sheet coloured by WHO band, leading with the peak.** New `UvDetailContent`: the reading in its band colour ("now · Moderate"), "Peak 6 around 1 PM" (`uvPeakText()`; "… tomorrow" when the peak is past midnight, "At its peak now", or "UV stays at 0" in polar night), one line of advice for the peak's band (`uvPeakAdvice()`), a WHO band scale (0–2 low, 3–5 moderate, 6–7 high, 8–10 very high, 11+ extreme) and the bars coloured by band.
+
+**V6 — Visibility only when it's poor.** New `util/PoorVisibility.kt`: the card shows under 5 km, with a cause — Fog or Mist for the fog codes (split at 1 km), Snow, Rain, Haze when AQI > 100, otherwise Fog under 1 km or "Mist or haze". It reads "400 m" / "0.3 mi" from a new `WeatherData.visibilityMeters` (defaulted, for old caches), since the whole-unit `visibility` showed fog as "0 km". Its sheet says "Visibility is down to about 400 m in fog. Allow extra time and use dipped headlights if you're driving." (or, from 1 to 5 km, that distant objects can be hard to make out) over bars coloured by distance. Otherwise the Moon card takes the Sky row at full width.
+
+**V7 — Shared chart and Moon text.** `MetricBarChart` (Humidity, Visibility, and now AQI and UV) labels the top and bottom of its scale with dashed guides, marks midnight, places each time label under its own bar (`HourAxisLabels`, now shared with the precipitation bars) and takes a per-value colour and a zero baseline. The Moon sheet's paragraph is cut to about two lines per phase, keeping spring and neap tides; the first-quarter text no longer assumes the northern hemisphere.
+
+**Verified:** `assembleDebug`, `test` — 193 tests, 0 failures (new: `PoorVisibilityTest`, `UvPeakTest`). On the Pixel 9 Pro (debug build, dark theme, 2026-12-12 ~10:47 PM): Franklin Township NJ — no Visibility card (24 mi), Moon full width, Moon sheet "A thin crescent in the west after sunset, growing each night."; UV sheet "0 now · Low", "Peak 3 around 12 PM tomorrow.", the 3 bar yellow (moderate), others green; Air quality sheet 40 Good with the marker in the green band and the bars turning yellow as AQI rises to 62. Delhi (AQI 151) — Visibility card "3 mi · Haze"; sheet "Visibility is down to about 3 mi in haze." over bars amber under 5 km and green above. Fixed while checking: the UV band scale's heading repeated "UV INDEX" (now "WHO UV SCALE"); the haze sentence said "hazy" twice; the shared chart's title is "Next 24 hours" (it covers the next 24 hours, not the day). Not checked: light theme, font scale 1.3, fog on a device.
+
 ## Completed — Feels Like From the Hero, Precipitation Only When It's Coming, Pressure Trend (V1–V3) (2026-12-12, for versionCode 20)
 
 From the 2026-12-11 chart and card review (backlog V1–V3).

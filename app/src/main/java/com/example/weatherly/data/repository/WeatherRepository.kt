@@ -489,6 +489,7 @@ class WeatherRepository(private val context: Context) {
             uvIndex = uvNow?.roundToInt(),
             uvLabel = uvNow?.let { uvLabel(it) },
             visibility = visMeters?.let { visToUnit(it) },
+            visibilityMeters = visMeters,
             visibilityUnit = units.distanceLabel,
             aqi = aqiNow,
             aqiLabel = aqiNow?.let { aqiLabel(it) },

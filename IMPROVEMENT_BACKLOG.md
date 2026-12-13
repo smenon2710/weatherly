@@ -118,18 +118,12 @@ From a user-eye smoke test of every main-screen card and detail sheet on the Pix
 build, Franklin Township, overcast and dry, 9 °C, 2026-12-11). Aim: every card on the main screen
 says something on the day it's shown; cards that are empty most days go, or appear only when they
 matter. The Wind sheet (compass, colour-coded bars, legend) and the Daylight sheet are the model —
-visual first, a sentence or two of text. V1–V3 were done 2026-12-12 (see `IMPROVEMENTS.md`); V4–V7 remain.
-
-| # | Item | Notes | Effort |
-|---|---|---|---|
-| V4 | **Air quality sheet: colour by EPA band** | All bars are one yellow and the paragraph does the explaining. Colour each hour's bar by its EPA band (green/yellow/orange/red/purple/maroon, the same tones `aqiAdvice` names) and add a 0–500 band bar with a marker like the absolute-humidity panel; cut the paragraph to one line. | Half a day |
-| V5 | **UV sheet: colour by risk band and name the peak** | Same plain bars. Colour by WHO band (low/moderate/high/very high/extreme) and lead with "Peak 3 around noon"; one line of advice from `uvAdvice`. | Half a day |
-| V6 | **Visibility only when it's poor** | "15 mi" is a non-event almost every day, and the sheet says only "you can see clearly for about 15 mi". Show the card only below a threshold (fog/mist ≈ 1 km, haze/heavy snow ≈ 5 km — the same bands `WeatherBackground.classify()` uses), with the cause where known. When hidden, Moon takes the row (full-width `MoonTile`). | Half a day |
-| V7 | **Shared "Throughout the day" chart and Moon text** | `DefaultMetricContent`'s `MetricBarChart` has no scale and one colour for every metric; after V3–V5 it remains only for Humidity and Visibility — give it a value-colour option and min/max labels on the axis. Trim the Moon sheet's paragraph to two lines. | Half a day |
+visual first, a sentence or two of text. V1–V7 were all done 2026-12-12 (see `IMPROVEMENTS.md`); this section can go once the
+versionCode 20 release notes are written.
 
 Keep as they are: Next 24 hours, 7-day forecast, Daylight (card and sheet), Wind sheet, the
-UV | Humidity | Wind strip, the Humidity sheet's cold-and-flu panels. Proposed main-screen order once
-V1, V2 and V6 are done: hero → next 24 hours → 7-day → precipitation (only when coming) → daylight →
+UV | Humidity | Wind strip, the Humidity sheet's cold-and-flu panels. Main-screen order since
+V1, V2 and V6 (done): hero → next 24 hours → 7-day → precipitation (only when coming) → daylight →
 UV | humidity | wind → air quality + pressure trend → moon (+ visibility when poor) → tides.
 
 | Item | Notes | Effort |

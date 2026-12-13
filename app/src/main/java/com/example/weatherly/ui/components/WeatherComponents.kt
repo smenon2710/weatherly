@@ -74,6 +74,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.text.TextAutoSize
@@ -134,6 +135,9 @@ import com.example.weatherly.util.absoluteHumidityNote
 import com.example.weatherly.util.absoluteHumidityValue
 import com.example.weatherly.util.AH_SCALE_MAX
 import com.example.weatherly.util.PressureTrend
+import com.example.weatherly.util.PoorVisibility
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.drawText
 import com.example.weatherly.data.advice.PrecipOutlook
 import androidx.compose.material.icons.automirrored.filled.TrendingDown
 import androidx.compose.material.icons.automirrored.filled.TrendingFlat
@@ -868,46 +872,169 @@ fun HourlyCard(data: WeatherData, modifier: Modifier = Modifier) {
     }
 }
 
-/** Hourly bar chart shown inside a metric's detail popup. */
+/**
+ * Hourly bar chart in a metric's sheet (V7, versionCode 20): the top and bottom of the scale are
+ * labelled on the left, a dashed line marks midnight, and the bars can take a colour per value
+ * ([colorFor] — the EPA band for air quality, the WHO band for UV) instead of one accent.
+ * [fromZero] starts the scale at 0, for measures where 0 means "none" (UV, AQI).
+ */
 @Composable
-private fun MetricBarChart(chart: MetricChart, accent: Color) {
+private fun MetricBarChart(
+    chart: MetricChart,
+    accent: Color,
+    title: String? = null,
+    colorFor: ((Float) -> Color)? = null,
+    fromZero: Boolean = false,
+    summary: Boolean = true,
+) {
     val values = chart.values
     if (values.size < 2) return
     val mn = values.min()
     val mx = values.max()
     val unitSuffix = if (chart.unit.isBlank()) "" else " ${chart.unit}"
+    val textSec = TextSecondary
+    val guide = textSec.copy(alpha = 0.25f)
+    val top = if (fromZero) maxOf(mx, 1f) else mx
+    val bottom = if (fromZero) 0f else mn
+    // Without a zero baseline the lowest bar keeps a stub, so it doesn't vanish.
+    val floor = if (fromZero) 0f else 0.14f
+    val measurer = rememberTextMeasurer()
+    val labelStyle = LocalTextStyle.current.copy(color = textSec, fontSize = 10.sp)
+    val topText = measurer.measure(top.roundToInt().toString(), labelStyle)
+    val bottomText = measurer.measure(bottom.roundToInt().toString(), labelStyle)
+    val density = LocalDensity.current
+    val axisPx = maxOf(topText.size.width, bottomText.size.width) + with(density) { 6.dp.toPx() }
+    val dayChangeI = chart.dayChangeIndex
 
-    Text("Throughout the day", color = TextPrimary, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+    Text(title ?: "Next ${values.size} hours", color = TextPrimary, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
     Spacer(Modifier.height(12.dp))
     Canvas(modifier = Modifier.fillMaxWidth().height(120.dp)) {
-        val rng = (mx - mn).coerceAtLeast(0.1f)
         val n = values.size
+        val plotTop = topText.size.height / 2f
+        val plotH = size.height - plotTop
+        val rng = (top - bottom).coerceAtLeast(0.1f)
         val gap = 3.dp.toPx()
-        val barW = ((size.width - gap * (n - 1)) / n).coerceAtLeast(1f)
+        val plotW = size.width - axisPx
+        val barW = ((plotW - gap * (n - 1)) / n).coerceAtLeast(1f)
         val radius = CornerRadius(3.dp.toPx(), 3.dp.toPx())
+        val yTop = plotTop
+        val yBottom = size.height - plotH * floor
+        listOf(yTop, yBottom).forEach { gy ->
+            drawLine(guide, Offset(axisPx, gy), Offset(size.width, gy), strokeWidth = 0.75.dp.toPx(),
+                pathEffect = PathEffect.dashPathEffect(floatArrayOf(6f, 4f)))
+        }
+        drawText(topText, topLeft = Offset(0f, (yTop - topText.size.height / 2f).coerceAtLeast(0f)))
+        drawText(bottomText, topLeft = Offset(0f,
+            (yBottom - bottomText.size.height / 2f).coerceAtMost(size.height - bottomText.size.height)))
         values.forEachIndexed { i, v ->
-            val norm = (v - mn) / rng
-            val barH = size.height * (0.14f + 0.82f * norm)
-            val x = i * (barW + gap)
-            drawRoundRect(
-                color = if (i == 0) accent else accent.copy(alpha = 0.40f),
-                topLeft = Offset(x, size.height - barH),
-                size = Size(barW, barH),
-                cornerRadius = radius
-            )
+            val norm = ((v - bottom) / rng).coerceIn(0f, 1f)
+            val barH = (plotH * (floor + (1f - floor) * norm)).coerceAtLeast(if (v > 0f) 2.dp.toPx() else 0f)
+            val x = axisPx + i * (barW + gap)
+            val c = colorFor?.invoke(v)?.let { if (i == 0) it else it.copy(alpha = 0.75f) }
+                ?: if (i == 0) accent else accent.copy(alpha = 0.40f)
+            if (barH > 0f) drawRoundRect(c, Offset(x, size.height - barH), Size(barW, barH), radius)
+        }
+        if (dayChangeI != null && dayChangeI in 1 until n) {
+            val x = axisPx + dayChangeI * (barW + gap) - gap / 2f
+            drawLine(guide, Offset(x, 0f), Offset(x, size.height), strokeWidth = 1.dp.toPx(),
+                pathEffect = PathEffect.dashPathEffect(floatArrayOf(5f, 3f)))
         }
     }
-    Spacer(Modifier.height(8.dp))
-    val n = chart.labels.size
-    val idx = listOf(0, n / 4, n / 2, 3 * n / 4, n - 1).distinct().filter { it in chart.labels.indices }
-    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-        idx.forEach { Text(chart.labels[it], color = TextSecondary, fontSize = 11.sp) }
+    Spacer(Modifier.height(6.dp))
+    HourAxisLabels(chart.labels, dayChangeI, values.size, Modifier.padding(start = with(density) { axisPx.toDp() }))
+    if (summary) {
+        Spacer(Modifier.height(10.dp))
+        Text(
+            "Now ${values.first().toInt()}$unitSuffix   ·   High ${mx.toInt()}$unitSuffix   ·   Low ${mn.toInt()}$unitSuffix",
+            color = textSec, fontSize = 12.sp, fontWeight = FontWeight.Medium
+        )
+    }
+}
+
+/** Time labels under [n] equal bars, each under its own bar; the first hour after midnight reads
+ * "tmrw", on the midnight line. Shared by [MetricBarChart] and [PrecipHourBars]. */
+@Composable
+private fun HourAxisLabels(labels: List<String>, dayChangeI: Int?, bars: Int, modifier: Modifier = Modifier) {
+    val textSec = TextSecondary
+    val n = minOf(labels.size, bars)
+    if (n == 0) return
+    val idxs = buildList {
+        add(0)
+        if (dayChangeI != null && dayChangeI in 3 until n - 3) add(dayChangeI)
+        listOf(n / 3, 2 * n / 3).forEach { c -> if (none { kotlin.math.abs(it - c) < 4 }) add(c) }
+        if (none { n - 1 - it < 4 }) add(n - 1)
+    }.sorted()
+    Layout(
+        modifier = modifier.fillMaxWidth(),
+        content = {
+            idxs.forEach { i ->
+                val isTmrw = i == dayChangeI
+                Text(if (isTmrw) "tmrw" else labels[i], color = textSec, fontSize = 10.sp, maxLines = 1,
+                    fontWeight = if (isTmrw) FontWeight.SemiBold else FontWeight.Normal)
+            }
+        }
+    ) { measurables, constraints ->
+        val w = constraints.maxWidth
+        val placeables = measurables.map { it.measure(constraints.copy(minWidth = 0)) }
+        val h = placeables.maxOfOrNull { it.height } ?: 0
+        layout(w, h) {
+            placeables.forEachIndexed { k, pl ->
+                val center = (idxs[k] + 0.5f) / n * w
+                val x = (center - pl.width / 2f).roundToInt().coerceIn(0, (w - pl.width).coerceAtLeast(0))
+                pl.place(x, 0)
+            }
+        }
+    }
+}
+
+/**
+ * A scale of equal-width bands with a marker at the reading — the air-quality and UV sheets (V4,
+ * V5), like the Humidity sheet's dry-to-humid bar. [edges] are the band boundaries (one more than
+ * [colors]); the reading's band is drawn strongest. Decorative: the band is named in words above.
+ */
+@Composable
+private fun BandScale(title: String, value: Float, edges: List<Float>, edgeLabels: List<String>,
+                      colors: List<Color>, bandName: String) {
+    val count = colors.size
+    val seg = (0 until count).firstOrNull { value < edges[it + 1] } ?: (count - 1)
+    val within = ((value - edges[seg]) / (edges[seg + 1] - edges[seg])).coerceIn(0f, 1f)
+    val at = (seg + within) / count
+    val track = TextSecondary.copy(alpha = 0.14f)
+    val marker = TextPrimary
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(title, color = TextSecondary, fontSize = 11.sp,
+            fontWeight = FontWeight.SemiBold, letterSpacing = 0.8.sp, modifier = Modifier.weight(1f))
+        Text(bandName, color = colors[seg], fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
     }
     Spacer(Modifier.height(10.dp))
-    Text(
-        "Now ${values.first().toInt()}$unitSuffix   ·   High ${mx.toInt()}$unitSuffix   ·   Low ${mn.toInt()}$unitSuffix",
-        color = TextSecondary, fontSize = 12.sp, fontWeight = FontWeight.Medium
-    )
+    Canvas(Modifier.fillMaxWidth().height(16.dp)) {
+        val h = 8.dp.toPx()
+        val y = (size.height - h) / 2f
+        val r = CornerRadius(h / 2f)
+        drawRoundRect(track, Offset(0f, y), Size(size.width, h), r)
+        val segW = size.width / count
+        colors.forEachIndexed { i, c ->
+            drawRoundRect(c.copy(alpha = if (i == seg) 0.9f else 0.30f),
+                Offset(segW * i + 1.dp.toPx(), y), Size(segW - 2.dp.toPx(), h), r)
+        }
+        val cx = (size.width * at).coerceIn(size.height / 2f, size.width - size.height / 2f)
+        drawCircle(marker, radius = size.height / 2f - 1.dp.toPx(), center = Offset(cx, size.height / 2f))
+    }
+    Spacer(Modifier.height(4.dp))
+    val textSec = TextSecondary
+    Layout(
+        modifier = Modifier.fillMaxWidth(),
+        content = { edgeLabels.forEach { Text(it, color = textSec, fontSize = 10.sp, maxLines = 1) } }
+    ) { measurables, constraints ->
+        val w = constraints.maxWidth
+        val pls = measurables.map { it.measure(constraints.copy(minWidth = 0)) }
+        layout(w, pls.maxOfOrNull { it.height } ?: 0) {
+            pls.forEachIndexed { k, pl ->
+                val x = (k.toFloat() / count * w - pl.width / 2f).roundToInt().coerceIn(0, (w - pl.width).coerceAtLeast(0))
+                pl.place(x, 0)
+            }
+        }
+    }
 }
 
 @OptIn(ExperimentalSharedTransitionApi::class)
@@ -1170,37 +1297,7 @@ private fun PrecipHourBars(outlook: PrecipOutlook.Outlook, labels: List<String>,
                 pathEffect = PathEffect.dashPathEffect(floatArrayOf(4f, 3f)))
         }
     }
-    // Each label sits under its own bar, so "tmrw" lands on the midnight line rather than
-    // wherever an evenly spaced label happens to fall.
-    val n = minOf(labels.size, outlook.bars.size)
-    if (n == 0) return
-    val idxs = buildList {
-        add(0)
-        if (dayChangeI != null && dayChangeI in 3 until n - 3) add(dayChangeI)
-        listOf(n / 3, 2 * n / 3).forEach { c -> if (none { kotlin.math.abs(it - c) < 4 }) add(c) }
-        if (none { n - 1 - it < 4 }) add(n - 1)
-    }.sorted()
-    Layout(
-        modifier = Modifier.fillMaxWidth(),
-        content = {
-            idxs.forEach { i ->
-                val isTmrw = i == dayChangeI
-                Text(if (isTmrw) "tmrw" else labels[i], color = textSec, fontSize = 10.sp, maxLines = 1,
-                    fontWeight = if (isTmrw) FontWeight.SemiBold else FontWeight.Normal)
-            }
-        }
-    ) { measurables, constraints ->
-        val w = constraints.maxWidth
-        val placeables = measurables.map { it.measure(constraints.copy(minWidth = 0)) }
-        val h = placeables.maxOfOrNull { it.height } ?: 0
-        layout(w, h) {
-            placeables.forEachIndexed { k, pl ->
-                val center = (idxs[k] + 0.5f) / n * w
-                val x = (center - pl.width / 2f).roundToInt().coerceIn(0, (w - pl.width).coerceAtLeast(0))
-                pl.place(x, 0)
-            }
-        }
-    }
+    HourAxisLabels(labels, dayChangeI, outlook.bars.size)
 }
 
 private fun precipIcon(o: PrecipOutlook.Outlook) = if (o.isSnow) Icons.Filled.AcUnit else Icons.Filled.Grain
@@ -1541,6 +1638,8 @@ sealed interface DetailSheet {
         val value: String,
         val description: String,
         val chart: MetricChart? = null,
+        // The tile's sub line (e.g. the AQI band name), for sheets that show it.
+        val sub: String? = null,
         // Extra context for specialized detail views
         val windDir: String? = null,
         val windGust: String? = null,
@@ -1628,7 +1727,7 @@ fun MetricsGrid(
     val m = tiles.associateBy { it.label }
 
     fun click(t: MetricTileData) =
-        onMetricClick(DetailSheet.Metric(t.icon, t.accent, t.label, t.value, t.description, t.chart))
+        onMetricClick(DetailSheet.Metric(t.icon, t.accent, t.label, t.value, t.description, t.chart, sub = t.sub))
 
     Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
 
@@ -1699,9 +1798,15 @@ fun MetricsGrid(
 
         // ── Sky: Visibility + Moon Phase (compact, side by side since the sun moved up) ──
         SectionLabel(Icons.Filled.WbTwilight, "Sky", Orange, onBackdrop = true)
-        Row(modifier = Modifier.height(IntrinsicSize.Max), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            m["Visibility"]?.let { t -> ArcGaugeTile(t, { click(t) }, Modifier.weight(1f).fillMaxHeight()) }
-            m["Moon Phase"]?.let { t -> MoonTile(t, { click(t) }, Modifier.weight(1f).fillMaxHeight(), compact = true) }
+        val vis = m["Visibility"]
+        if (vis != null) {
+            Row(modifier = Modifier.height(IntrinsicSize.Max), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                ArcGaugeTile(vis, { click(vis) }, Modifier.weight(1f).fillMaxHeight())
+                m["Moon Phase"]?.let { t -> MoonTile(t, { click(t) }, Modifier.weight(1f).fillMaxHeight(), compact = true) }
+            }
+        } else {
+            // Visibility is fine (V6): the moon has the row to itself.
+            m["Moon Phase"]?.let { t -> MoonTile(t, { click(t) }, Modifier.fillMaxWidth()) }
         }
         // Only present for coastal/tidally-influenced locations (TideStations.nearest()'s gate)
         // — absent entirely for every inland location, not shown empty/disabled.
@@ -1770,8 +1875,8 @@ private fun buildMetricTiles(d: WeatherData): List<MetricTileData> = buildList {
         else -> "Stay indoors"
     }
     add(MetricTileData(Icons.Filled.Eco, "Air Quality", d.aqi?.toString() ?: "--", d.aqiLabel, aqiColor(d.aqi),
-        "The US Air Quality Index (AQI) summarises pollutants like fine particles and ozone on a 0–500+ scale " +
-            "(lower is better). Current reading: ${d.aqiLabel ?: "unknown"}. $aqiAdvice",
+        // One line: the sheet's band scale explains the index (V4).
+        aqiAdvice,
         if (d.aqi != null) chart(d.hourlyAqi, "") else null,
         gaugeFraction = d.aqi?.let { (it / 200f).coerceIn(0f, 1f) },
         advisory = aqiShortAdvisory))
@@ -1859,13 +1964,18 @@ private fun buildMetricTiles(d: WeatherData): List<MetricTileData> = buildList {
         chart(d.hourlyHumidity, "%"),
         gaugeFraction = d.humidity?.let { it / 100f },
         advisory = humidityShortAdvisory))
-    add(MetricTileData(Icons.Filled.Visibility, "Visibility", d.visibility?.let { "$it ${d.visibilityUnit}" } ?: "--", null, Indigo,
-        "You can currently see clearly for about ${d.visibility ?: 0} ${d.visibilityUnit}.",
-        chart(d.hourlyVisibility, d.visibilityUnit),
-        gaugeFraction = d.visibility?.let { v ->
-            val max = if (d.visibilityUnit.contains("mi")) 10f else 16f
-            (v / max).coerceIn(0f, 1f)
-        }))
+    // Only when visibility is poor (V6, versionCode 20): "15 mi" is a non-event almost every day.
+    // MetricsGrid gives Moon the whole row otherwise.
+    val miles = d.visibilityUnit.contains("mi")
+    val visMeters = d.visibilityMeters ?: d.visibility?.let { if (miles) it * 1609.34 else it * 1000.0 }
+    PoorVisibility.of(visMeters, d.currentIcon, d.aqi)?.let { poor ->
+        add(MetricTileData(Icons.Filled.Visibility, "Visibility", PoorVisibility.distanceText(visMeters!!, miles), null,
+            if (poor.km < PoorVisibility.FOG_KM) Coral else Amber,
+            PoorVisibility.sentence(poor, visMeters, miles),
+            chart(d.hourlyVisibility, d.visibilityUnit),
+            gaugeFraction = (poor.km / PoorVisibility.POOR_KM).toFloat().coerceIn(0f, 1f),
+            advisory = poor.cause))
+    }
     add(MetricTileData(Icons.Filled.Speed, "Pressure", d.pressureHpa?.toString() ?: "--", "hPa", Purple,
         // The trend sentence (PressureTrend.sentence), not a comparison with the 1013 hPa
         // sea-level average: these are ground-level readings, which depend on altitude.
@@ -1922,10 +2032,122 @@ private fun precipIntensityColor(prob: Float): Color = when {
 // running through that ramp.
 private val snowBarColor = Color(0xFF5AA0C4)
 
+// ── Air quality (V4) and UV (V5): coloured by band, with the band scale ─────────
+
+/** EPA US AQI band edges and tones (green, yellow, orange, red, purple, maroon). */
+private val aqiEdges = listOf(0f, 50f, 100f, 150f, 200f, 300f, 500f)
+private val aqiBandColors = listOf(
+    Color(0xFF2ECC71), Color(0xFFE3B505), Color(0xFFFF8A3D),
+    Color(0xFFFF5A5F), Color(0xFF8B5CF6), Color(0xFF8E3B46),
+)
+
+/** WHO UV index bands: low 0–2, moderate 3–5, high 6–7, very high 8–10, extreme 11+. */
+private val uvEdges = listOf(0f, 3f, 6f, 8f, 11f, 14f)
+private val uvBandColors = listOf(
+    Color(0xFF2ECC71), Color(0xFFE3B505), Color(0xFFFF8A3D), Color(0xFFFF5A5F), Color(0xFF8B5CF6),
+)
+private val uvBandNames = listOf("Low", "Moderate", "High", "Very high", "Extreme")
+
+private fun bandIndex(v: Float, edges: List<Float>): Int =
+    (0 until edges.size - 1).firstOrNull { v < edges[it + 1] } ?: (edges.size - 2)
+
+private fun uvColor(uv: Float): Color = uvBandColors[bandIndex(uv, uvEdges)]
+
+/** What to do around the day's UV peak, by WHO band. */
+private fun uvPeakAdvice(peak: Int): String = when {
+    peak < 3 -> "Little risk from the sun — no protection needed."
+    peak < 6 -> "Around the peak, wear sunscreen and sunglasses if you're out for long."
+    peak < 8 -> "Around the peak, use SPF 30+, a hat and shade."
+    peak < 11 -> "Around the peak, limit time in direct sun; SPF 30+, a hat and sunglasses."
+    else -> "Around the peak, avoid direct sun — unprotected skin can burn in minutes."
+}
+
+/** "Peak 6 around 1 PM" (or "… tomorrow"), from the sheet's 24-hour UV chart. */
+internal fun uvPeakText(chart: MetricChart): Pair<Int, String> {
+    val vals = chart.values
+    val peakI = vals.indices.maxByOrNull { vals[it] } ?: return 0 to "UV isn't available right now."
+    val peak = vals[peakI].roundToInt()
+    val dc = chart.dayChangeIndex
+    val at = chart.labels.getOrNull(peakI).orEmpty() + if (dc != null && peakI >= dc) " tomorrow" else ""
+    return peak to when {
+        peak == 0 -> "UV stays at 0 for the next ${vals.size} hours."
+        peakI == 0 -> "At its peak now: $peak."
+        else -> "Peak $peak around $at."
+    }
+}
+
+@Composable
+private fun UvDetailContent(sheet: DetailSheet.Metric) {
+    val now = sheet.value.toFloatOrNull()
+    val nowColor = now?.let { uvColor(it) } ?: sheet.accent
+    SectionLabel(sheet.icon, sheet.title, sheet.accent)
+    Spacer(Modifier.height(14.dp))
+    Row(verticalAlignment = Alignment.Bottom) {
+        Text(sheet.value, color = nowColor, fontSize = 40.sp, fontWeight = FontWeight.Bold)
+        now?.let {
+            Spacer(Modifier.width(10.dp))
+            Text("now · ${uvBandNames[bandIndex(it, uvEdges)]}", color = TextSecondary, fontSize = 15.sp,
+                modifier = Modifier.padding(bottom = 8.dp))
+        }
+    }
+    val chart = sheet.chart
+    if (chart != null) {
+        val (peak, peakText) = uvPeakText(chart)
+        Spacer(Modifier.height(8.dp))
+        Text(peakText, color = TextPrimary, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+        Spacer(Modifier.height(6.dp))
+        Text(uvPeakAdvice(peak), color = TextSecondary, fontSize = 15.sp, lineHeight = 22.sp)
+    }
+    now?.let {
+        Spacer(Modifier.height(18.dp))
+        BandScale("WHO UV SCALE", it, uvEdges, listOf("0", "3", "6", "8", "11", ""), uvBandColors,
+            uvBandNames[bandIndex(it, uvEdges)])
+    }
+    chart?.let {
+        Spacer(Modifier.height(22.dp))
+        MetricBarChart(it, sheet.accent, colorFor = ::uvColor,
+            fromZero = true, summary = false)
+    }
+}
+
+@Composable
+private fun AqiDetailContent(sheet: DetailSheet.Metric) {
+    val now = sheet.value.toFloatOrNull()
+    SectionLabel(sheet.icon, sheet.title, sheet.accent)
+    Spacer(Modifier.height(14.dp))
+    Text(sheet.value, color = sheet.accent, fontSize = 40.sp, fontWeight = FontWeight.Bold)
+    Spacer(Modifier.height(8.dp))
+    // One line of what to do; the scale below does the explaining the old paragraph did.
+    Text(sheet.description, color = TextSecondary, fontSize = 15.sp, lineHeight = 22.sp)
+    now?.let {
+        Spacer(Modifier.height(18.dp))
+        BandScale("US AIR QUALITY INDEX", it, aqiEdges, listOf("0", "50", "100", "150", "200", "300", "500"),
+            aqiBandColors, sheet.sub ?: "")
+    }
+    sheet.chart?.let {
+        Spacer(Modifier.height(22.dp))
+        MetricBarChart(it, sheet.accent,
+            colorFor = { v -> aqiBandColors[bandIndex(v, aqiEdges)] }, fromZero = true)
+    }
+    Spacer(Modifier.height(10.dp))
+    Text("Fine particles, ozone and other pollutants, on the US EPA's 0–500 scale. Lower is better.",
+        color = TextSecondary.copy(alpha = 0.7f), fontSize = 12.sp, lineHeight = 17.sp)
+}
+
+/** Visibility bar colour by distance: under 1 km (fog) coral, under 5 km amber, else green. */
+private fun visibilityColor(unit: String): (Float) -> Color = { v ->
+    val km = if (unit.contains("mi")) v * 1.609f else v
+    when {
+        km < PoorVisibility.FOG_KM -> Coral
+        km < PoorVisibility.POOR_KM -> Amber
+        else -> Green
+    }
+}
+
 // ── Default detail (bar chart) ────────────────────────────────────────────────
 
 @Composable
-private fun DefaultMetricContent(sheet: DetailSheet.Metric) {
+private fun DefaultMetricContent(sheet: DetailSheet.Metric, colorFor: ((Float) -> Color)? = null) {
     SectionLabel(sheet.icon, sheet.title, sheet.accent)
     Spacer(Modifier.height(14.dp))
     Text(sheet.value, color = sheet.accent, fontSize = 40.sp, fontWeight = FontWeight.Bold)
@@ -1933,7 +2155,7 @@ private fun DefaultMetricContent(sheet: DetailSheet.Metric) {
     Text(sheet.description, color = TextSecondary, fontSize = 15.sp, lineHeight = 22.sp)
     sheet.chart?.let { chart ->
         Spacer(Modifier.height(22.dp))
-        MetricBarChart(chart, sheet.accent)
+        MetricBarChart(chart, sheet.accent, colorFor = colorFor)
     }
 }
 
@@ -2642,16 +2864,16 @@ private fun MoonDetailContent(sheet: DetailSheet.Metric) {
 
     Spacer(Modifier.height(22.dp))
 
-    // Phase cycle description
+    // Phase cycle, in about two lines (V7). Spring and neap tides stay: the Tides card refers here.
     val phaseDesc = when {
-        moonPhase < 0.0625 || moonPhase >= 0.9375 -> "The moon is not visible tonight. New moons mark the start of the lunar cycle and often bring darker, star-filled skies. Sun and moon are aligned, so this is also when tides swing the most (spring tides) — the highest highs and lowest lows of the month."
-        moonPhase < 0.1875 -> "A thin crescent is visible in the western sky after sunset. The lit sliver grows each night."
-        moonPhase < 0.3125 -> "Half of the moon is illuminated. The right side is lit in the northern hemisphere. Sun and moon are at right angles now, giving the weakest tidal swings of the month (neap tides)."
-        moonPhase < 0.4375 -> "More than half the moon is lit. The full disk is approaching; expect brighter nights."
-        moonPhase < 0.5625 -> "The moon is fully illuminated, rising at sunset and setting at sunrise. The brightest nights of the month — and, like the new moon, a spring-tide period with the month's biggest tidal swings."
-        moonPhase < 0.6875 -> "The lit area is now shrinking from the right. The moon rises after sunset and sets after sunrise."
-        moonPhase < 0.8125 -> "The left side is now lit. The moon rises around midnight and is high in the morning sky."
-        else               -> "A thin crescent in the eastern sky before sunrise. The cycle is nearly complete."
+        moonPhase < 0.0625 || moonPhase >= 0.9375 -> "Not visible tonight, so skies are at their darkest. Sun and moon line up: the month's biggest tides (spring tides)."
+        moonPhase < 0.1875 -> "A thin crescent in the west after sunset, growing each night."
+        moonPhase < 0.3125 -> "Half lit and high in the evening sky. The month's smallest tides (neap tides)."
+        moonPhase < 0.4375 -> "More than half lit and still growing; nights are getting brighter."
+        moonPhase < 0.5625 -> "Rises at sunset and sets at sunrise — the brightest nights. The month's biggest tides (spring tides)."
+        moonPhase < 0.6875 -> "Shrinking now; rises after sunset and sets after sunrise."
+        moonPhase < 0.8125 -> "Half lit, rising around midnight and high in the morning. The month's smallest tides (neap tides)."
+        else               -> "A thin crescent in the east before sunrise; the cycle is nearly done."
     }
     Text(phaseDesc, color = textSec, fontSize = 14.sp, lineHeight = 21.sp)
 }
@@ -2764,6 +2986,9 @@ fun DetailSheetContent(sheet: DetailSheet, onAlertSelected: (WeatherAlert) -> Un
                 "Daylight"      -> DaylightDetailContent(sheet)
                 "Humidity"      -> HumidityDetailContent(sheet)
                 "Pressure"      -> PressureDetailContent(sheet)
+                "UV Index"      -> UvDetailContent(sheet)
+                "Air Quality"   -> AqiDetailContent(sheet)
+                "Visibility"    -> DefaultMetricContent(sheet, colorFor = visibilityColor(sheet.chart?.unit.orEmpty()))
                 ILLNESS_TITLE   -> IllnessDetailContent(sheet)
                 else            -> DefaultMetricContent(sheet)
             }
