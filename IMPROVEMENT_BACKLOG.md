@@ -1,6 +1,6 @@
 # SkySpeak — Improvement Backlog
 
-**Compiled:** 2026-10-06, against `main` at `14af251` (versionCode 16 / 1.0.15, then in Production review — published at 100% by 2026-10-27). **Updated 2026-11-03:** versionCode 17 (1.0.16) published to Production 2026-10-29; its finished rows moved to `IMPROVEMENTS.md`. **Updated 2026-12-07:** versionCode 18 (1.0.17) built from `79ee282` and published to Internal Testing; its finished rows moved to `IMPROVEMENTS.md`, release steps in `PLAYSTORE_LAUNCH.md`. **Updated again 2026-12-07:** versionCode 19 (1.0.18) went Internal → Closed → Production (submitted at 100%); C2 and the store-listing item closed. **Live in Production 2026-12-07.**
+**Compiled:** 2026-10-06, against `main` at `14af251` (versionCode 16 / 1.0.15, then in Production review — published at 100% by 2026-10-27). **Updated 2026-11-03:** versionCode 17 (1.0.16) published to Production 2026-10-29; its finished rows moved to `IMPROVEMENTS.md`. **Updated 2026-12-07:** versionCode 18 (1.0.17) built from `79ee282` and published to Internal Testing; its finished rows moved to `IMPROVEMENTS.md`, release steps in `PLAYSTORE_LAUNCH.md`. **Updated again 2026-12-07:** versionCode 19 (1.0.18) went Internal → Closed → Production (submitted at 100%); C2 and the store-listing item closed. **Live in Production 2026-12-07.** **Updated 2026-12-12:** for versionCode 20, V1–V7 (cards and sheets), N1 (status notification) and H1(a) (dry-air threshold, and the chat gets the new data) are done and recorded in `IMPROVEMENTS.md`; the checks they still need before release are in section 1.
 
 Everything still open, in one place. Pulled from `IMPROVEMENTS.md`, `NOTIFICATIONS_ROADMAP.md`,
 `PREMIUM_UX_ROADMAP.md`, `AI_ROADMAP_NEXT_VERSION.md`, `PLAYSTORE_LAUNCH.md`, a same-day review
@@ -35,6 +35,7 @@ Still open:
 | # | Problem | Where | Fix |
 |---|---|---|---|
 | C1 | **On-device chat: two paths not yet seen on a screen** (2026-12-06). PREPARING (Nano downloading) and OWN_KEY are unit-tested for the choice only. C1(c) is fixed (see `IMPROVEMENTS.md`). | `ChatViewModel` | Check both before release where a phone allows it. |
+| — | **Not yet checked on a device for the 2026-12-12 work (V1–V7, N1, H1):** light theme; font scale 1.3 with JetBrains Mono (the new cards and sheets: precipitation outlook, pressure trend, UV/AQI band scales, Illness activity, the Humidity bar); snow or fog on a device (outlook card in snow colour, Visibility card's Fog cause); the status notification's extra lines (gusts, UV, AQI, an alert); a very-dry day's flu caption and the Illness sheet's dry-air pointer. The chat's new data was checked once per question with Gemini Nano (see `IMPROVEMENTS.md`), not over many runs and not through OpenRouter. | — | Run through these before the versionCode 20 build. |
 | — | **Not yet seen on a screen:** the "Couldn't check weather alerts right now" line (R1b) needs NWS to fail while the forecast loads; the R5 animation fix only shows after days of uptime. | — | Watch for both in testing. |
 
 ---
@@ -123,9 +124,12 @@ visual first, a sentence or two of text. V1–V7 were all done 2026-12-12 (see `
 versionCode 20 release notes are written.
 
 Keep as they are: Next 24 hours, 7-day forecast, Daylight (card and sheet), Wind sheet, the
-UV | Humidity | Wind strip, the Humidity sheet's cold-and-flu panels. Main-screen order since
-V1, V2 and V6 (done): hero → next 24 hours → 7-day → precipitation (only when coming) → daylight →
-UV | humidity | wind → air quality + pressure trend → moon (+ visibility when poor) → tides.
+UV | Humidity | Wind strip, the Humidity sheet (air only since the 2026-12-12 split) and the Illness
+activity card. Main-screen order since V1, V2 and V6 (done): hero → next 24 hours → 7-day →
+precipitation (only when coming) → daylight → UV | humidity | wind → air quality + pressure trend →
+illness activity (US only) → moon (+ visibility when poor) → tides.
+
+### 4c. Other product ideas
 
 | Item | Notes | Effort |
 |---|---|---|
