@@ -3,6 +3,7 @@ package com.example.weatherly.data.repository
 import com.example.weatherly.data.model.AlertSeverity
 import com.example.weatherly.data.model.DayEntry
 import com.example.weatherly.data.model.HourEntry
+import com.example.weatherly.data.model.RespiratoryActivity
 import com.example.weatherly.data.model.UnitSystem
 import com.example.weatherly.data.model.WeatherAlert
 import com.example.weatherly.data.model.WeatherData
@@ -262,5 +263,55 @@ class ChatPromptTest {
         assertTrue(prompt.contains("Sunday, Dec 13: high 50°F, low 36°F"))
         assertTrue(prompt.contains("sunrise 7:12 AM, sunset 4:31 PM (9h 19m of daylight)"))
         assertTrue(prompt.contains("never work the trend out yourself"))
+    }
+
+    // ── versionCode 20 data: the chat gets the same facts as the new cards (H1, V2, V3, V5, V6) ──
+
+    @Test fun `illness activity gives CDC's level, state and week, framed as statewide and past`() {
+        val p = prompt(weather().copy(respiratory = RespiratoryActivity("New Jersey", "Moderate", "2026-12-05")))
+        assertTrue(p, "ILLNESS ACTIVITY (CDC, week ending Dec 5): Moderate in New Jersey." in p)
+        assertTrue(p, "not a forecast, and not anyone's personal risk" in p)
+    }
+
+    @Test fun `without CDC data the prompt says so, leaving nothing to invent`() {
+        val p = prompt()
+        assertTrue(p, "ILLNESS ACTIVITY: no CDC data for this place" in p)
+        assertTrue(p, "POLLEN AND ALLERGIES: this app has no pollen or allergy data." in p)
+    }
+
+    @Test fun `air moisture matches the Humidity sheet and mentions flu only when very dry`() {
+        // 34 °F at 50% → about 2.0 g/kg, very dry.
+        val dry = ChatRepository().healthAndAirLines(weather().copy(currentTempC = 34, humidity = 50, pressureHpa = 1013))
+            .first { it.startsWith("AIR MOISTURE") }
+        assertTrue(dry, dry.startsWith("AIR MOISTURE (the Humidity sheet): 2.0 g of water per kg of air — very dry."))
+        assertTrue(dry, "flu" in dry && "doesn't make anyone ill" in dry)
+        // 52 °F at 90% → about 7.5 g/kg, moderate: no flu sentence.
+        val moist = ChatRepository().healthAndAirLines(weather()).first { it.startsWith("AIR MOISTURE") }
+        assertTrue(moist, moist.endsWith("— moderate."))
+    }
+
+    @Test fun `pressure trend and UV peak are the cards' own sentences`() {
+        val w = weather().copy(
+            hourlyPressure = listOf(1012, 1010, 1009, 1008),
+            hourlyUv = listOf(0, 0, 2, 4),
+            hourly = listOf(hour("Now", 52, 0), hour("12 AM", 50, 0), hour("11 AM", 54, 0), hour("12 PM", 55, 0)),
+        )
+        val p = prompt(w)
+        assertTrue(p, "PRESSURE TREND: Pressure is falling quickly — down 4 hPa over the next 3 hours." in p)
+        assertTrue(p, "UV PEAK (next 4 hours): Peak 4 around 12 PM tomorrow." in p)
+    }
+
+    @Test fun `the rules keep health answers to the data`() {
+        val p = prompt()
+        assertTrue(p, "Never estimate anyone's chance of getting\n            ill".replace("\n            ", "\n") in p ||
+            "Never estimate anyone's chance of getting" in p)
+        assertTrue(p, "the app has no pollen data" in p)
+        assertTrue(p, "Don't claim pressure changes cause" in p)
+        assertTrue(p, "don't\nextend it to colds, RSV or COVID-19" in p || "extend it to colds, RSV or COVID-19" in p)
+    }
+
+    @Test fun `poor visibility reaches the chat with its cause`() {
+        val p = prompt(weather().copy(visibility = 0, visibilityUnit = "mi", visibilityMeters = 400.0, currentIcon = 45))
+        assertTrue(p, "visibility down to 0.2 mi (fog)" in p)
     }
 }

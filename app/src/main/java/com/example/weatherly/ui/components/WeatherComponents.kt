@@ -129,12 +129,14 @@ import com.example.weatherly.data.model.TrackedAlert
 import com.example.weatherly.data.model.WeatherAlert
 import com.example.weatherly.data.model.WeatherData
 import com.example.weatherly.data.advice.RespiratoryLevels
-import com.example.weatherly.util.absoluteHumidity
-import com.example.weatherly.util.absoluteHumidityBand
-import com.example.weatherly.util.absoluteHumidityNote
-import com.example.weatherly.util.absoluteHumidityValue
-import com.example.weatherly.util.AH_SCALE_MAX
 import com.example.weatherly.util.PressureTrend
+import com.example.weatherly.util.DRY_AIR_G_PER_KG
+import com.example.weatherly.util.HUMID_AIR_G_PER_KG
+import com.example.weatherly.util.MOISTURE_SCALE_MAX
+import com.example.weatherly.util.airMoistureNow
+import com.example.weatherly.util.moistureBand
+import com.example.weatherly.util.moistureNote
+import com.example.weatherly.util.moistureValue
 import com.example.weatherly.util.PoorVisibility
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.drawText
@@ -142,8 +144,6 @@ import com.example.weatherly.data.advice.PrecipOutlook
 import androidx.compose.material.icons.automirrored.filled.TrendingDown
 import androidx.compose.material.icons.automirrored.filled.TrendingFlat
 import androidx.compose.material.icons.automirrored.filled.TrendingUp
-import com.example.weatherly.util.DRY_AIR_G_PER_M3
-import com.example.weatherly.util.HUMID_AIR_G_PER_M3
 import com.example.weatherly.data.model.RespiratoryActivity
 import com.example.weatherly.data.model.isCelsius
 import com.example.weatherly.data.model.WeatherTip
@@ -189,14 +189,7 @@ private fun tempColor(celsius: Int): Color = when {
     else -> Color(0xFFC58587)
 }
 
-/** Like [toCelsius] without rounding, for formulas (absolute humidity) where a degree matters. */
-private fun toCelsiusExact(v: Int, metric: Boolean): Double =
-    if (metric) v.toDouble() else (v - 32) * 5.0 / 9.0
 
-/** Absolute humidity now, g/m³, from the temperature in true °C (never the user's unit) and
- * relative humidity; null without a humidity reading. */
-private fun currentAbsoluteHumidity(d: WeatherData): Double? =
-    d.humidity?.let { absoluteHumidity(toCelsiusExact(d.currentTempC, d.isCelsius), it.toDouble()) }
 
 private fun toCelsius(v: Int, metric: Boolean): Int =
     if (metric) v else ((v - 32) * 5.0 / 9.0).roundToInt()
@@ -1655,9 +1648,9 @@ sealed interface DetailSheet {
         val tideEvents: List<TideEvent>? = null,
         // The week's days, for the "Daylight" sheet's sunrise/sunset list.
         val sunDays: List<DayEntry>? = null,
-        // Absolute humidity in g/m³ (H1, versionCode 20): the Humidity sheet's third reading and
-        // bar, and the Illness activity sheet's dry-air line.
-        val absoluteHumidity: Double? = null,
+        // The air's moisture in g/kg (H1, versionCode 20; util/AirMoisture.kt): the Humidity
+        // sheet's reading and bar, and the Illness activity sheet's dry-air line.
+        val airMoisture: Double? = null,
         // "Humidity" sheet: the dew point as shown ("41°"), for its row of three readings.
         val dewPoint: String? = null,
         // "Illness activity" sheet only: CDC's level for the place's US state. Kept out of the
@@ -1749,7 +1742,7 @@ fun MetricsGrid(
                 m["Humidity"]?.let { t ->
                     PrimaryStatCell(t, Modifier.weight(1f)) {
                         onMetricClick(DetailSheet.Metric(t.icon, t.accent, t.label, t.value, t.description, t.chart,
-                            absoluteHumidity = currentAbsoluteHumidity(data),
+                            airMoisture = airMoistureNow(data),
                             dewPoint = data.dewPointC?.let { "$it°" }))
                     }
                 }
@@ -1791,7 +1784,7 @@ fun MetricsGrid(
             IllnessTile(a, onClick = {
                 onMetricClick(DetailSheet.Metric(
                     Icons.Filled.HealthAndSafety, illnessColor(a.level), ILLNESS_TITLE, a.level, "",
-                    respiratory = a, absoluteHumidity = currentAbsoluteHumidity(data),
+                    respiratory = a, airMoisture = airMoistureNow(data),
                 ))
             }, modifier = Modifier.fillMaxWidth())
         }
@@ -2063,18 +2056,8 @@ private fun uvPeakAdvice(peak: Int): String = when {
 }
 
 /** "Peak 6 around 1 PM" (or "… tomorrow"), from the sheet's 24-hour UV chart. */
-internal fun uvPeakText(chart: MetricChart): Pair<Int, String> {
-    val vals = chart.values
-    val peakI = vals.indices.maxByOrNull { vals[it] } ?: return 0 to "UV isn't available right now."
-    val peak = vals[peakI].roundToInt()
-    val dc = chart.dayChangeIndex
-    val at = chart.labels.getOrNull(peakI).orEmpty() + if (dc != null && peakI >= dc) " tomorrow" else ""
-    return peak to when {
-        peak == 0 -> "UV stays at 0 for the next ${vals.size} hours."
-        peakI == 0 -> "At its peak now: $peak."
-        else -> "Peak $peak around $at."
-    }
-}
+internal fun uvPeakText(chart: MetricChart): Pair<Int, String> =
+    com.example.weatherly.util.uvPeakText(chart.values, chart.labels, chart.dayChangeIndex)
 
 @Composable
 private fun UvDetailContent(sheet: DetailSheet.Metric) {
@@ -2167,18 +2150,18 @@ private fun DefaultMetricContent(sheet: DetailSheet.Metric, colorFor: ((Float) -
 @Composable
 private fun HumidityDetailContent(sheet: DetailSheet.Metric) {
     DefaultMetricContent(sheet.copy(chart = null))
-    val ah = sheet.absoluteHumidity
+    val ah = sheet.airMoisture
     if (sheet.dewPoint != null || ah != null) {
         Spacer(Modifier.height(18.dp))
         Row(Modifier.fillMaxWidth()) {
             // Relative humidity is the big number above, so the row has the other two measures.
             sheet.dewPoint?.let { ReadingCell("Dew point", it, Modifier.weight(1f)) }
-            ah?.let { ReadingCell("Absolute", absoluteHumidityValue(it), Modifier.weight(1f)) }
+            ah?.let { ReadingCell("Water in air", moistureValue(it), Modifier.weight(1f)) }
         }
     }
     ah?.let {
         Spacer(Modifier.height(18.dp))
-        AbsoluteHumidityBar(it)
+        MoistureBar(it)
     }
     sheet.chart?.let { chart ->
         Spacer(Modifier.height(22.dp))
@@ -2198,16 +2181,16 @@ private fun ReadingCell(label: String, value: String, modifier: Modifier = Modif
     }
 }
 
-/** Dry-to-humid bar, 0–20 g/m³, with a marker at the reading and a one-line caption. */
+/** Dry-to-humid bar, 0–20 g/kg, with a marker at the reading and a one-line caption. */
 @Composable
-private fun AbsoluteHumidityBar(ah: Double) {
-    val band = absoluteHumidityBand(ah)
+private fun MoistureBar(ah: Double) {
+    val band = moistureBand(ah)
     val bandColor = when (band) { "Very dry" -> Amber; "Moderate" -> Green; else -> Cyan }
     val track = TextSecondary.copy(alpha = 0.14f)
     val marker = TextPrimary
-    val dryEnd = (DRY_AIR_G_PER_M3 / AH_SCALE_MAX).toFloat()
-    val humidStart = (HUMID_AIR_G_PER_M3 / AH_SCALE_MAX).toFloat()
-    val at = (ah / AH_SCALE_MAX).toFloat().coerceIn(0f, 1f)
+    val dryEnd = (DRY_AIR_G_PER_KG / MOISTURE_SCALE_MAX).toFloat()
+    val humidStart = (HUMID_AIR_G_PER_KG / MOISTURE_SCALE_MAX).toFloat()
+    val at = (ah / MOISTURE_SCALE_MAX).toFloat().coerceIn(0f, 1f)
     Row(verticalAlignment = Alignment.CenterVertically) {
         Text("WATER IN THE AIR", color = TextSecondary, fontSize = 11.sp,
             fontWeight = FontWeight.SemiBold, letterSpacing = 0.8.sp, modifier = Modifier.weight(1f))
@@ -2237,7 +2220,7 @@ private fun AbsoluteHumidityBar(ah: Double) {
         Text("Humid", color = TextSecondary, fontSize = 11.sp, textAlign = TextAlign.End, modifier = Modifier.weight(1f))
     }
     Spacer(Modifier.height(10.dp))
-    Text(absoluteHumidityNote(ah), color = TextSecondary, fontSize = 13.sp, lineHeight = 18.sp)
+    Text(moistureNote(ah), color = TextSecondary, fontSize = 13.sp, lineHeight = 18.sp)
 }
 
 // ── Illness activity: CDC's weekly level for the state (H1 phase 2) ─────────────
@@ -2313,11 +2296,12 @@ private fun IllnessDetailContent(sheet: DetailSheet.Metric) {
         color = TextSecondary, fontSize = 15.sp, lineHeight = 22.sp
     )
     // The one place the two H1 measures meet: a pointer to the Humidity sheet, not a combined score.
-    sheet.absoluteHumidity?.takeIf { it < DRY_AIR_G_PER_M3 }?.let {
+    sheet.airMoisture?.takeIf { it < DRY_AIR_G_PER_KG }?.let {
         Spacer(Modifier.height(10.dp))
         Text(
-            "The air is very dry today (${absoluteHumidityValue(it)}), which helps these viruses " +
-                "spread — see Humidity.",
+            // Flu only: the research is about flu, not colds, RSV or COVID-19 in general.
+            "The air is very dry today (${moistureValue(it)}). Long dry spells have been linked " +
+                "to more flu — see Humidity.",
             color = TextSecondary, fontSize = 15.sp, lineHeight = 22.sp
         )
     }

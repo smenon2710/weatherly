@@ -5,6 +5,15 @@ import com.example.weatherly.util.daylightTrend
 import com.example.weatherly.util.durationText
 import com.example.weatherly.data.advice.AskedDays
 import com.example.weatherly.data.advice.PrecipPeriods
+import com.example.weatherly.data.advice.PrecipOutlook
+import com.example.weatherly.data.advice.RespiratoryLevels
+import com.example.weatherly.util.DRY_AIR_G_PER_KG
+import com.example.weatherly.util.PoorVisibility
+import com.example.weatherly.util.PressureTrend
+import com.example.weatherly.util.airMoistureNow
+import com.example.weatherly.util.moistureBand
+import com.example.weatherly.util.moistureValue
+import com.example.weatherly.util.uvPeakText
 import com.example.weatherly.data.model.DayEntry
 import com.example.weatherly.data.model.ChatApiMessage
 import com.example.weatherly.data.model.ChatCompletionRequest
@@ -207,6 +216,22 @@ class ChatRepository {
             line as given rather than working it out again.
             For sunrise, sunset, or whether days are getting longer or shorter, use the DAYLIGHT
             line and the day lines as given; never work the trend out yourself.
+            For questions about illness, flu, colds or "what's going around", use only the
+            ILLNESS ACTIVITY line: give CDC's level, the state and the week, and say it is last
+            week's statewide level, not a forecast. Never estimate anyone's chance of getting
+            ill, never give medical advice (suggest a doctor or official health guidance
+            instead), and never invent figures. If that line says there is no data, say so.
+            For dry or humid air, use the AIR MOISTURE line as given. Mention flu only if that
+            line says so, in its words; never say the weather makes people ill, and don't
+            extend it to colds, RSV or COVID-19.
+            For pollen, hay fever or allergies, say the app has no pollen data; don't guess
+            from wind, humidity or the season.
+            For air pressure, use the PRESSURE TREND line. Don't claim pressure changes cause
+            headaches, joint pain or other symptoms; if asked, say the app can't tell that and
+            give the trend.
+            For UV, use the UV PEAK line for when it's strongest. For rain or snow in the next
+            day, the RAIN/SNOW OUTLOOK line (when present) gives when it starts, when it's
+            heaviest and how much.
             Reply in plain conversational text only — no markdown. Never use **bold**,
             *italics*, backticks, bullet/numbered lists, or headings; the chat screen displays
             your reply as-is, so markdown syntax would show up as literal asterisks and symbols
@@ -285,6 +310,40 @@ class ChatRepository {
         return days.indices.map { today.plusDays(it.toLong()) }
     }
 
+    /**
+     * The lines behind the cards added for versionCode 20 — air moisture (H1), CDC illness
+     * activity (H1), the pressure trend (V3), the UV peak (V5) and the rain/snow outlook (V2) —
+     * each from the same code as its card, so the chat can't say something the screen doesn't.
+     * The illness and pollen lines are always present, saying so when there's no data, so the
+     * model has nothing to fill in. Internal for ChatPromptTest.
+     */
+    internal fun healthAndAirLines(w: WeatherData): List<String> = buildList {
+        airMoistureNow(w)?.let { q ->
+            add("AIR MOISTURE (the Humidity sheet): ${moistureValue(q).removeSuffix(" g/kg")} g of water per kg of air — " +
+                moistureBand(q).lowercase() + "." +
+                if (q < DRY_AIR_G_PER_KG) " Studies of past US flu seasons found more flu when the air stayed " +
+                    "this dry (under 6 g/kg) for weeks; the weather itself doesn't make anyone ill." else "")
+        }
+        PressureTrend.sentence(w.hourlyPressure)?.let { add("PRESSURE TREND: $it") }
+        if (w.hourlyUv.size >= 2) {
+            add("UV PEAK (next ${w.hourlyUv.size} hours): " +
+                uvPeakText(w.hourlyUv.map { it.toFloat() }, w.hourLabels).second)
+        }
+        PrecipOutlook.of(w)?.let { add("RAIN/SNOW OUTLOOK (next 24 hours, as on the app's card): ${it.description}") }
+        val r = w.respiratory
+        add(
+            if (r != null) {
+                val week = RespiratoryLevels.caption(r).substringAfter("week ending ")
+                "ILLNESS ACTIVITY (CDC, week ending $week): ${r.level} in ${r.state}. This is CDC's " +
+                    "level of emergency-department visits for colds, flu, RSV and COVID-19 across " +
+                    "the whole state that week — not a forecast, and not anyone's personal risk."
+            } else {
+                "ILLNESS ACTIVITY: no CDC data for this place (US states only, and not every week)."
+            }
+        )
+        add("POLLEN AND ALLERGIES: this app has no pollen or allergy data.")
+    }
+
     private fun weatherBrief(w: WeatherData, units: UnitSystem): String {
         val t = units.tempLabel
         val sb = StringBuilder()
@@ -324,9 +383,15 @@ class ChatRepository {
             w.currentRainMm?.takeIf { it > 0.0 }?.let { add("rain: ${fmt1(it)} ${w.precipUnit} in the last hour") }
             w.uvIndex?.let { add("UV $it" + (w.uvLabel?.let { l -> " ($l)" } ?: "")) }
             w.aqi?.let { add("AQI $it" + (w.aqiLabel?.let { l -> " ($l)" } ?: "")) }
-            w.visibility?.let { add("visibility $it ${w.visibilityUnit}") }
+            // Finer and with a cause when it's poor, as on the Visibility card (V6).
+            val miles = w.visibilityUnit.contains("mi")
+            val visMeters = w.visibilityMeters ?: w.visibility?.let { if (miles) it * 1609.34 else it * 1000.0 }
+            val poor = PoorVisibility.of(visMeters, w.currentIcon, w.aqi)
+            if (poor != null && visMeters != null) add("visibility down to ${PoorVisibility.distanceText(visMeters, miles)} (${poor.cause.lowercase()})")
+            else w.visibility?.let { add("visibility $it ${w.visibilityUnit}") }
         }
         if (line.isNotEmpty()) sb.appendLine("Right now: " + line.joinToString(", "))
+        healthAndAirLines(w).forEach { sb.appendLine(it) }
         if (w.sunrise != null || w.sunset != null) {
             // The trend is worked out here, in the same words the Daylight sheet uses: with only
             // today's times, Nano said days were getting longer in early December (2026-12-07).
