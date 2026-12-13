@@ -89,6 +89,7 @@ import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.weatherly.data.advice.ForecastBriefing
+import com.example.weatherly.data.advice.PrecipOutlook
 import com.example.weatherly.data.model.DayEntry
 import com.example.weatherly.data.model.SavedPlace
 import com.example.weatherly.data.model.TrackedAlert
@@ -110,6 +111,9 @@ import com.example.weatherly.ui.components.DetailSheet
 import com.example.weatherly.ui.components.DetailSheetContent
 import com.example.weatherly.ui.components.HourlyCard
 import com.example.weatherly.ui.components.MetricsGrid
+import com.example.weatherly.ui.components.PrecipOutlookCard
+import com.example.weatherly.ui.components.feelsLikeSheet
+import com.example.weatherly.ui.components.precipSheet
 import com.example.weatherly.ui.components.TextPrimary
 import com.example.weatherly.ui.components.TextSecondary
 import com.example.weatherly.ui.components.WeatherBackground
@@ -673,7 +677,8 @@ private fun SharedTransitionScope.WeatherContentBody(
                                     otherInsights = data.dayInsights.drop(1),
                                     sections = ForecastBriefing.build(data)
                                 ))
-                            }
+                            },
+                            onFeelsLikeClick = feelsLikeSheet(data)?.let { sheet -> { onSheetChange(sheet) } }
                         )
                         Spacer(Modifier.height(20.dp))
                     }
@@ -722,6 +727,11 @@ private fun SharedTransitionScope.WeatherContentBody(
                         onDayClick = onDayClick,
                         animatedVisibilityScope = animatedVisibilityScope
                     )
+                    // Only when rain or snow is falling or likely in the next 24 hours (V2).
+                    PrecipOutlook.of(data)?.let { outlook ->
+                        Spacer(Modifier.height(12.dp))
+                        PrecipOutlookCard(data, outlook, onClick = { onSheetChange(precipSheet(data, outlook)) })
+                    }
                     Spacer(Modifier.height(12.dp))
                     MetricsGrid(data, onMetricClick = { onSheetChange(it) })
                     if (cachedAt != null) {

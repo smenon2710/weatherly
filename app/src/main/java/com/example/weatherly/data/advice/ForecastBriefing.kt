@@ -219,13 +219,13 @@ object ForecastBriefing {
     private fun at(h: HourEntry): String = if (h.hourLabel == "Now") "right now" else "around ${h.hourLabel}"
 
     /** A total worth mentioning, formatted with its unit — null if it rounds to zero. */
-    private fun amount(total: Double, unit: String): String? {
+    internal fun amount(total: Double, unit: String): String? {
         val text = String.format(Locale.US, if (unit == "in") "%.2f" else "%.1f", total)
         return if (text.toDouble() > 0.0) "$text $unit" else null
     }
 
-    private fun isSnow(code: Int) = code in 71..77 || code in 85..86
-    private fun isPrecip(code: Int) = code in 51..67 || code in 71..77 || code in 80..86 || code in 95..99
+    internal fun isSnow(code: Int) = code in 71..77 || code in 85..86
+    internal fun isPrecip(code: Int) = code in 51..67 || code in 71..77 || code in 80..86 || code in 95..99
 
     /** WMO code → three phrasings: as it is now, as a change to expect, and as a whole day. */
     private enum class Sky(val now: String, val then: String, val day: String) {

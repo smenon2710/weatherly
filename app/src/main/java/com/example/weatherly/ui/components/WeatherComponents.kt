@@ -73,6 +73,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.text.TextAutoSize
@@ -132,6 +133,11 @@ import com.example.weatherly.util.absoluteHumidityBand
 import com.example.weatherly.util.absoluteHumidityNote
 import com.example.weatherly.util.absoluteHumidityValue
 import com.example.weatherly.util.AH_SCALE_MAX
+import com.example.weatherly.util.PressureTrend
+import com.example.weatherly.data.advice.PrecipOutlook
+import androidx.compose.material.icons.automirrored.filled.TrendingDown
+import androidx.compose.material.icons.automirrored.filled.TrendingFlat
+import androidx.compose.material.icons.automirrored.filled.TrendingUp
 import com.example.weatherly.util.DRY_AIR_G_PER_M3
 import com.example.weatherly.util.HUMID_AIR_G_PER_M3
 import com.example.weatherly.data.model.RespiratoryActivity
@@ -405,7 +411,10 @@ fun CurrentHeader(
     subColor: Color,
     modifier: Modifier = Modifier,
     onLocationClick: (() -> Unit)? = null,
-    onForecastClick: () -> Unit = {}
+    onForecastClick: () -> Unit = {},
+    // Opens the Feels like sheet (V1, versionCode 20: the full-width Feels Like card repeated
+    // this line further down, so it was removed and its sheet is reached from here instead).
+    onFeelsLikeClick: (() -> Unit)? = null
 ) {
     // WeatherBackground is an *animated* scene (moving rain/cloud/snow particles), not a flat
     // color, so a locally lighter patch behind a specific letter can still wash out text even
@@ -500,13 +509,36 @@ fun CurrentHeader(
             style = LocalTextStyle.current.copy(shadow = heroTextShadow)
         )
         data.realFeelC?.let {
-            Text(
-                "Feels like $it°",
-                color = subColor,
-                fontSize = 13.sp,
-                fontWeight = heroWeight(FontWeight.Normal),
-                style = LocalTextStyle.current.copy(shadow = heroTextShadow)
-            )
+            // A chevron says it opens something, like the place name's ▾ above.
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(12.dp))
+                    .then(
+                        if (onFeelsLikeClick != null) Modifier.clickable(
+                            onClickLabel = "Feels like details",
+                            role = Role.Button,
+                            onClick = onFeelsLikeClick
+                        ) else Modifier
+                    )
+                    .padding(horizontal = 8.dp, vertical = 2.dp)
+            ) {
+                Text(
+                    "Feels like $it°",
+                    color = subColor,
+                    fontSize = 13.sp,
+                    fontWeight = heroWeight(FontWeight.Normal),
+                    style = LocalTextStyle.current.copy(shadow = heroTextShadow)
+                )
+                if (onFeelsLikeClick != null) {
+                    Icon(
+                        Icons.Filled.ChevronRight,
+                        contentDescription = null,
+                        tint = subColor,
+                        modifier = Modifier.size(16.dp)
+                    )
+                }
+            }
         }
         (data.headline ?: data.comparedToYesterday)?.let {
             Spacer(Modifier.height(10.dp))
@@ -1075,103 +1107,147 @@ fun ArcGaugeTile(data: MetricTileData, onClick: () -> Unit, modifier: Modifier =
     }
 }
 
-/** Full-width sparkline tile: Wind, Feels Like, Precipitation. */
+/**
+ * Pressure card (V3, versionCode 20): which way pressure is heading over the next three hours,
+ * as an arrow and a word, with the reading small underneath. Replaced an arc gauge around
+ * "1021 hPa", a number that means little to most people; the direction is what tells you
+ * something. See [PressureTrend] for the bands.
+ */
 @Composable
-fun SparklineTile(data: MetricTileData, onClick: () -> Unit, modifier: Modifier = Modifier) {
-    val textSecColor = TextSecondary
-    val infiniteTransition = rememberInfiniteTransition(label = "nowPulse")
-    val pulseScale by infiniteTransition.animateFloat(
-        initialValue = 1f, targetValue = 1.4f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(1200, easing = FastOutSlowInEasing),
-            repeatMode = RepeatMode.Reverse
-        ), label = "pulse"
-    )
-    GlassCard(modifier = modifier, onClick = onClick) {
-        Column(modifier = Modifier.fillMaxWidth()) {
-            Row(modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically) {
-                SectionLabel(data.icon, data.label, data.accent)
-                Text(data.value, color = TextPrimary, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+fun PressureTrendTile(data: MetricTileData, trend: PressureTrend, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    val arrow = when {
+        trend.direction > 0 -> Icons.AutoMirrored.Filled.TrendingUp
+        trend.direction < 0 -> Icons.AutoMirrored.Filled.TrendingDown
+        else -> Icons.AutoMirrored.Filled.TrendingFlat
+    }
+    GlassCard(modifier = modifier, onClick = onClick, corner = 22.dp) {
+        Column(
+            modifier = Modifier.fillMaxWidth().fillMaxHeight(),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center
+        ) {
+            SectionLabel(data.icon, data.label, data.accent)
+            Spacer(Modifier.height(10.dp))
+            // Decorative: the word under it says the same.
+            Icon(arrow, contentDescription = null, tint = data.accent, modifier = Modifier.size(44.dp))
+            Text(trend.word, color = TextPrimary, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center,
+                maxLines = 1, softWrap = false,
+                autoSize = TextAutoSize.StepBased(minFontSize = 11.sp, maxFontSize = 18.sp))
+            Text(data.value + " hPa", color = TextSecondary, fontSize = 11.sp, maxLines = 1)
+            Spacer(Modifier.height(4.dp))
+            Text(trend.advisory, color = data.accent, fontSize = 10.sp, fontWeight = FontWeight.Medium,
+                textAlign = TextAlign.Center, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+    }
+}
+
+/** Hourly bars (0..1), snow hours in the snow colour, with a time axis — the precipitation card
+ * and sheet. */
+@Composable
+private fun PrecipHourBars(outlook: PrecipOutlook.Outlook, labels: List<String>, accent: Color, height: Dp) {
+    val track = TextSecondary.copy(alpha = 0.10f)
+    val textSec = TextSecondary
+    val dayChangeI = labels.indexOfFirst { it == "12 AM" }.takeIf { it > 0 }
+    val divider = TextSecondary.copy(alpha = 0.35f)
+    Canvas(Modifier.fillMaxWidth().height(height)) {
+        val n = outlook.bars.size
+        if (n == 0) return@Canvas
+        val gap = 2.dp.toPx()
+        val barW = ((size.width - gap * (n - 1)) / n).coerceAtLeast(1f)
+        val r = CornerRadius(2.dp.toPx())
+        outlook.bars.forEachIndexed { i, v ->
+            val x = i * (barW + gap)
+            drawRoundRect(track, Offset(x, 0f), Size(barW, size.height), r)
+            val h = (v.coerceIn(0f, 1f) * size.height).coerceAtLeast(if (v > 0f) 2.dp.toPx() else 0f)
+            if (h > 0f) {
+                drawRoundRect(if (outlook.snowHours.getOrElse(i) { false }) snowBarColor else accent,
+                    Offset(x, size.height - h), Size(barW, h), r)
             }
-            data.sub?.let {
-                Text(it, color = textSecColor, fontSize = 12.sp)
+        }
+        if (dayChangeI != null && dayChangeI < n) {
+            val x = dayChangeI * (barW + gap) - gap / 2f
+            drawLine(divider, Offset(x, 0f), Offset(x, size.height), strokeWidth = 1.dp.toPx(),
+                pathEffect = PathEffect.dashPathEffect(floatArrayOf(4f, 3f)))
+        }
+    }
+    // Each label sits under its own bar, so "tmrw" lands on the midnight line rather than
+    // wherever an evenly spaced label happens to fall.
+    val n = minOf(labels.size, outlook.bars.size)
+    if (n == 0) return
+    val idxs = buildList {
+        add(0)
+        if (dayChangeI != null && dayChangeI in 3 until n - 3) add(dayChangeI)
+        listOf(n / 3, 2 * n / 3).forEach { c -> if (none { kotlin.math.abs(it - c) < 4 }) add(c) }
+        if (none { n - 1 - it < 4 }) add(n - 1)
+    }.sorted()
+    Layout(
+        modifier = Modifier.fillMaxWidth(),
+        content = {
+            idxs.forEach { i ->
+                val isTmrw = i == dayChangeI
+                Text(if (isTmrw) "tmrw" else labels[i], color = textSec, fontSize = 10.sp, maxLines = 1,
+                    fontWeight = if (isTmrw) FontWeight.SemiBold else FontWeight.Normal)
             }
-            val chart = data.chart
-            if (chart != null && chart.values.size >= 2) {
-                Spacer(Modifier.height(10.dp))
-                val accent = data.accent
-                val fillTop = accent.copy(alpha = 0.22f)
-                val fillBot = accent.copy(alpha = 0.03f)
-                val dividerColor = textSecColor.copy(alpha = 0.30f)
-                val dayChangeI = chart.dayChangeIndex
-                Canvas(modifier = Modifier.fillMaxWidth().height(52.dp)) {
-                    val values = chart.values
-                    val n = values.size
-                    val mn = chart.fixedRange?.start ?: values.min()
-                    val mx = chart.fixedRange?.endInclusive ?: values.max()
-                    val rng = (mx - mn).coerceAtLeast(1f)
-                    val pad = 4.dp.toPx()
-
-                    fun xAt(i: Int) = (i.toFloat() / (n - 1)) * size.width
-                    fun yAt(v: Float) = size.height - pad - ((v - mn) / rng) * (size.height - 2 * pad)
-
-                    val linePath = Path()
-                    val fillPath = Path()
-                    values.forEachIndexed { i, v ->
-                        val x = xAt(i); val y = yAt(v)
-                        if (i == 0) {
-                            linePath.moveTo(x, y)
-                            fillPath.moveTo(x, size.height)
-                            fillPath.lineTo(x, y)
-                        } else {
-                            linePath.lineTo(x, y)
-                            fillPath.lineTo(x, y)
-                        }
-                    }
-                    fillPath.lineTo(size.width, size.height)
-                    fillPath.close()
-
-                    drawPath(fillPath, brush = Brush.verticalGradient(listOf(fillTop, fillBot)))
-                    drawPath(linePath, color = accent,
-                        style = Stroke(width = 1.5.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
-                    val capturedPulse = pulseScale
-                    drawCircle(color = accent.copy(alpha = 0.28f), radius = 3.5.dp.toPx() * capturedPulse,
-                        center = Offset(xAt(0), yAt(values.first())))
-                    drawCircle(color = accent, radius = 3.5.dp.toPx(),
-                        center = Offset(xAt(0), yAt(values.first())))
-
-                    // Day-change marker
-                    if (dayChangeI != null && dayChangeI in 1 until n) {
-                        val x = xAt(dayChangeI)
-                        drawLine(
-                            color = dividerColor,
-                            start = Offset(x, 0f), end = Offset(x, size.height),
-                            strokeWidth = 1.dp.toPx(),
-                            pathEffect = PathEffect.dashPathEffect(floatArrayOf(4f, 3f))
-                        )
-                    }
-                }
-                // Label row — inject "Tomorrow" chip at the day-change position
-                if (chart.labels.isNotEmpty()) {
-                    val n = chart.labels.size
-                    val idxs = listOf(0, n / 3, 2 * n / 3, n - 1).distinct().filter { it in chart.labels.indices }
-                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        idxs.forEach { i ->
-                            val isTomorrow = dayChangeI != null && i == idxs.firstOrNull { it >= dayChangeI }
-                            Text(
-                                if (isTomorrow) "tmrw" else chart.labels[i],
-                                color = if (isTomorrow) accent.copy(alpha = 0.70f) else textSecColor,
-                                fontSize = 10.sp,
-                                fontWeight = if (isTomorrow) FontWeight.SemiBold else FontWeight.Normal
-                            )
-                        }
-                    }
-                }
+        }
+    ) { measurables, constraints ->
+        val w = constraints.maxWidth
+        val placeables = measurables.map { it.measure(constraints.copy(minWidth = 0)) }
+        val h = placeables.maxOfOrNull { it.height } ?: 0
+        layout(w, h) {
+            placeables.forEachIndexed { k, pl ->
+                val center = (idxs[k] + 0.5f) / n * w
+                val x = (center - pl.width / 2f).roundToInt().coerceIn(0, (w - pl.width).coerceAtLeast(0))
+                pl.place(x, 0)
             }
         }
     }
+}
+
+private fun precipIcon(o: PrecipOutlook.Outlook) = if (o.isSnow) Icons.Filled.AcUnit else Icons.Filled.Grain
+private fun precipAccent(o: PrecipOutlook.Outlook) = if (o.isSnow) Indigo else Cyan
+private fun precipLabel(o: PrecipOutlook.Outlook) = when (o.kind) {
+    "snow" -> "Snow"; "rain" -> "Rain"; else -> "Rain & snow"
+}
+
+/**
+ * Precipitation card (V2, versionCode 20), placed right after the 7-day forecast and shown only
+ * when [PrecipOutlook.of] finds rain or snow falling or likely in the next 24 hours: when it
+ * starts, when it's heaviest, how much, and a bar per hour of the expected amount. Replaced an
+ * always-on card that read "0 mm · In last hour" over a flat line on dry days.
+ */
+@Composable
+fun PrecipOutlookCard(data: WeatherData, outlook: PrecipOutlook.Outlook, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    val accent = precipAccent(outlook)
+    GlassCard(modifier = modifier, onClick = onClick) {
+        Column(Modifier.fillMaxWidth()) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically) {
+                SectionLabel(precipIcon(outlook), precipLabel(outlook), accent)
+                Text(outlook.value, color = TextPrimary, fontSize = 20.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+            }
+            Spacer(Modifier.height(6.dp))
+            Text(outlook.headline, color = TextPrimary, fontSize = 15.sp, lineHeight = 21.sp)
+            Spacer(Modifier.height(12.dp))
+            PrecipHourBars(outlook, data.hourLabels, accent, 40.dp)
+        }
+    }
+}
+
+/** The precipitation sheet for [outlook] — opened from [PrecipOutlookCard]. */
+fun precipSheet(d: WeatherData, outlook: PrecipOutlook.Outlook): DetailSheet.Metric {
+    val chance = buildMetricTiles(d).firstOrNull { it.label == "Precipitation" }?.chart
+    return DetailSheet.Metric(
+        precipIcon(outlook), precipAccent(outlook), "Precipitation", outlook.value, outlook.description, chance,
+        hourlySnowfall = d.hourlySnowfall, precipOutlook = outlook,
+    )
+}
+
+/** The Feels like sheet, opened from the hero's "Feels like" line (V1); null without a reading. */
+fun feelsLikeSheet(d: WeatherData): DetailSheet.Metric? {
+    if (d.realFeelC == null) return null
+    val t = buildMetricTiles(d).firstOrNull { it.label == "Feels like" } ?: return null
+    return DetailSheet.Metric(t.icon, t.accent, t.label, t.value, t.description, t.chart,
+        hourlyActualTemps = d.hourly.map { it.tempC })
 }
 
 /**
@@ -1489,6 +1565,8 @@ sealed interface DetailSheet {
         // Humidity sheet on purpose — a weekly count of ER visits isn't a reading of the air, and
         // side by side the two read as one combined health score.
         val respiratory: RespiratoryActivity? = null,
+        // "Precipitation" sheet only (V2): when it starts and how much, plus per-hour amount bars.
+        val precipOutlook: PrecipOutlook.Outlook? = null,
     ) : DetailSheet
 
     data class Alert(val alert: WeatherAlert) : DetailSheet
@@ -1589,23 +1667,9 @@ fun MetricsGrid(
             }
         }
 
-        // ── Core sparklines: Feels Like + Precipitation ───────────────────────
-        m["Feels like"]?.let { t ->
-            SparklineTile(t, onClick = {
-                onMetricClick(DetailSheet.Metric(
-                    t.icon, t.accent, t.label, t.value, t.description, t.chart,
-                    hourlyActualTemps = data.hourly.map { it.tempC },
-                ))
-            }, Modifier.fillMaxWidth())
-        }
-        m["Precipitation"]?.let { t ->
-            SparklineTile(t, onClick = {
-                onMetricClick(DetailSheet.Metric(
-                    t.icon, t.accent, t.label, t.value, t.description, t.chart,
-                    hourlySnowfall = data.hourlySnowfall,
-                ))
-            }, Modifier.fillMaxWidth())
-        }
+        // Feels Like and Precipitation used to follow here as full-width sparkline cards (V1,
+        // V2, versionCode 20): Feels like is now reached from the hero's "Feels like" line, and
+        // Precipitation is a card after the 7-day forecast shown only when rain or snow is coming.
 
         // ── Atmosphere: AQI + Pressure ────────────────────────────────────────
         // Air Quality carries an `advisory` line (see MetricTileData.advisory) that Pressure
@@ -1614,7 +1678,13 @@ fun MetricsGrid(
         SectionLabel(Icons.Filled.Air, "Atmosphere", Teal, onBackdrop = true)
         Row(modifier = Modifier.height(IntrinsicSize.Max), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             m["Air Quality"]?.let { t -> ArcGaugeTile(t, { click(t) }, Modifier.weight(1f).fillMaxHeight()) }
-            m["Pressure"]?.let { t -> ArcGaugeTile(t, { click(t) }, Modifier.weight(1f).fillMaxHeight()) }
+            m["Pressure"]?.let { t ->
+                // The trend when there are enough hourly readings (always, for a fresh forecast);
+                // the plain gauge otherwise.
+                val trend = PressureTrend.of(data.hourlyPressure)
+                if (trend != null) PressureTrendTile(t, trend, { click(t) }, Modifier.weight(1f).fillMaxHeight())
+                else ArcGaugeTile(t, { click(t) }, Modifier.weight(1f).fillMaxHeight())
+            }
         }
         // CDC's weekly illness level for the US state — its own card, not part of Humidity.
         // Absent outside the US or when CDC has no current week for the state, like Tides.
@@ -1748,8 +1818,8 @@ private fun buildMetricTiles(d: WeatherData): List<MetricTileData> = buildList {
             " at ${d.windKmh ?: 0} ${d.windUnit}" + (d.windGustKmh?.let { ", with gusts up to $it ${d.windUnit}." } ?: "."),
         chart(d.hourlyWind, d.windUnit),
         advisory = windShortAdvisory))
-    add(MetricTileData(Icons.Filled.Thermostat, "Feels like", d.realFeelC?.let { "$it°" } ?: "--", "Apparent temp", Coral,
-        "Apparent temperature combines the air temperature with humidity and wind. " +
+    add(MetricTileData(Icons.Filled.Thermostat, "Feels like", d.realFeelC?.let { "$it°" } ?: "--", null, Coral,
+        "How warm or cold it feels on your skin, from the air temperature together with humidity and wind. " +
             "Right now it feels like ${d.realFeelC ?: d.currentTempC}°, while the actual air temperature is ${d.currentTempC}°.",
         chart(d.hourlyFeels, "°")))
     // Dew point is a more accurate "how muggy it'll actually feel" signal than relative humidity
@@ -1797,54 +1867,17 @@ private fun buildMetricTiles(d: WeatherData): List<MetricTileData> = buildList {
             (v / max).coerceIn(0f, 1f)
         }))
     add(MetricTileData(Icons.Filled.Speed, "Pressure", d.pressureHpa?.toString() ?: "--", "hPa", Purple,
-        "Atmospheric pressure is ${d.pressureHpa ?: 0} hPa. Around 1013 hPa is average; " +
-            "falling pressure often signals incoming unsettled weather, while rising pressure means clearing.",
+        // The trend sentence (PressureTrend.sentence), not a comparison with the 1013 hPa
+        // sea-level average: these are ground-level readings, which depend on altitude.
+        PressureTrend.sentence(d.hourlyPressure)
+            ?: "Air pressure is ${d.pressureHpa ?: 0} hPa. Falling pressure often comes before cloud, rain or wind; rising pressure, before settled weather.",
         chart(d.hourlyPressure, "hPa"),
         gaugeFraction = d.pressureHpa?.let { ((it - 960) / 90f).coerceIn(0f, 1f) }))
-    // Precipitation — one combined tile (not separate rain/snow tiles), but the value, icon, accent,
-    // and description all reflect whichever type is actually real, sourced from Open-Meteo's real
-    // rain/showers/snowfall fields rather than inferred from the WMO code. Rain and snow are
-    // different hazards in different units (see UnitSystem.snowLabel), so showing a bare number
-    // with no type — or worse, a rain-shaped label on a snow day — is the inaccuracy this fixes.
-    // Real-time conditions win over the forecast when something is actually falling right now;
-    // otherwise falls back to whichever type dominates the next 12 hours.
-    run {
-        val nextSnow = d.hourlySnowfall.take(12).sum()
-        val nextRain = d.hourlyPrecipAmount.take(12).sum()
-        val snowingNow = (d.currentSnowfall ?: 0.0) > 0.0
-        val rainingNow = (d.currentRainMm ?: 0.0) > 0.0
-        val isSnow = when {
-            snowingNow -> true
-            rainingNow -> false
-            else -> nextSnow > 0.0 && nextSnow >= nextRain
-        }
-        val (value, sub) = when {
-            snowingNow -> "${fmt1(d.currentSnowfall!!)} ${d.snowUnit}" to "Snowing now"
-            rainingNow -> "${fmt1(d.currentRainMm!!)} ${d.precipUnit}" to "In last hour"
-            isSnow && nextSnow > 0.0 -> "${fmt1(nextSnow)} ${d.snowUnit}" to "Snow expected"
-            nextRain > 0.0 -> "${fmt1(nextRain)} ${d.precipUnit}" to "Rain expected"
-            else -> "0 ${d.precipUnit}" to "In last hour"
-        }
-        val description = when {
-            snowingNow -> "Snow is currently falling — ${fmt1(d.currentSnowfall!!)} ${d.snowUnit} in the last hour."
-            rainingNow -> "${fmt1(d.currentRainMm!!)} ${d.precipUnit} of rain fell in the last hour."
-            isSnow && nextSnow > 0.0 -> "About ${fmt1(nextSnow)} ${d.snowUnit} of snow is expected over the next 12 hours."
-            nextRain > 0.0 -> "About ${fmt1(nextRain)} ${d.precipUnit} of rain is expected over the next 12 hours."
-            else -> "No rain or snow expected right now."
-        } + " The chart shows the chance of precipitation over the coming hours."
-        add(MetricTileData(
-            icon = if (isSnow) Icons.Filled.AcUnit else Icons.Filled.Grain,
-            label = "Precipitation",
-            value = value,
-            sub = sub,
-            accent = if (isSnow) Indigo else Cyan,
-            description = description,
-            chart = chart(d.hourlyPrecipProb, "%", 0f..100f)
-        ))
-    }
+    // Precipitation: only the hourly chance chart, for the precipitation sheet (precipSheet()).
+    // The card and its wording come from PrecipOutlook since V2 (versionCode 20).
+    add(MetricTileData(Icons.Filled.Grain, "Precipitation", "", null, Cyan, "",
+        chart = chart(d.hourlyPrecipProb, "%", 0f..100f)))
 }
-
-private fun fmt1(v: Double): String = String.format(Locale.US, "%.1f", v)
 
 /** US AQI band → colour (green → maroon). */
 private fun aqiColor(aqi: Int?): Color = when {
@@ -2289,7 +2322,7 @@ private fun FeelsLikeDetailContent(sheet: DetailSheet.Metric) {
         }
 
         Spacer(Modifier.height(22.dp))
-        Text("APPARENT VS ACTUAL", color = textSec, fontSize = 11.sp,
+        Text("FEELS LIKE VS ACTUAL", color = textSec, fontSize = 11.sp,
             fontWeight = FontWeight.SemiBold, letterSpacing = 0.8.sp)
         Spacer(Modifier.height(10.dp))
 
@@ -2391,6 +2424,85 @@ private fun FeelsLikeDetailContent(sheet: DetailSheet.Metric) {
     }
 }
 
+// ── Pressure: the trend first, then a line over the next 24 hours (V3) ──────────
+
+@Composable
+private fun PressureDetailContent(sheet: DetailSheet.Metric) {
+    val accent = sheet.accent
+    val textSec = TextSecondary
+    val values = sheet.chart?.values?.map { it.roundToInt() }.orEmpty()
+    val trend = PressureTrend.of(values)
+    SectionLabel(sheet.icon, sheet.title, accent)
+    Spacer(Modifier.height(14.dp))
+    Text(trend?.word ?: "${sheet.value} hPa", color = accent, fontSize = 34.sp, fontWeight = FontWeight.Bold)
+    Spacer(Modifier.height(10.dp))
+    Text(sheet.description, color = textSec, fontSize = 15.sp, lineHeight = 22.sp)
+    val chart = sheet.chart ?: return
+    if (values.size < 2) return
+
+    Spacer(Modifier.height(22.dp))
+    Text("NEXT ${values.size} HOURS", color = textSec, fontSize = 11.sp,
+        fontWeight = FontWeight.SemiBold, letterSpacing = 0.8.sp)
+    Spacer(Modifier.height(10.dp))
+    val hi = values.indices.maxBy { values[it] }
+    val lo = values.indices.minBy { values[it] }
+    val lineColor = accent
+    val guide = textSec.copy(alpha = 0.25f)
+    val dayChangeI = chart.dayChangeIndex
+    // At least 4 hPa of range, so a steady day draws flat rather than as jagged noise. The
+    // scale labels are the chart's top and bottom, so they line up with the line.
+    val mid = (values[lo] + values[hi]) / 2f
+    val half = maxOf((values[hi] - values[lo]) / 2f, 2f)
+    val top = (mid + half).roundToInt()
+    val bottom = (mid - half).roundToInt()
+    Row(Modifier.fillMaxWidth().height(120.dp)) {
+        Column(Modifier.fillMaxHeight().padding(end = 6.dp), verticalArrangement = Arrangement.SpaceBetween) {
+            Text("$top", color = textSec, fontSize = 10.sp)
+            Text("$bottom", color = textSec, fontSize = 10.sp)
+        }
+        Canvas(Modifier.weight(1f).fillMaxHeight()) {
+            val n = values.size
+            val pad = 0f
+            fun x(i: Int) = i.toFloat() / (n - 1) * size.width
+            fun y(v: Int) = pad + (1f - (v - (mid - half)) / (2 * half)) * (size.height - 2 * pad)
+            listOf(0f, size.height).forEach { gy ->
+                drawLine(guide, Offset(0f, gy), Offset(size.width, gy), strokeWidth = 0.75.dp.toPx(),
+                    pathEffect = PathEffect.dashPathEffect(floatArrayOf(6f, 4f)))
+            }
+            if (dayChangeI != null && dayChangeI in 1 until n) {
+                drawLine(guide, Offset(x(dayChangeI), 0f), Offset(x(dayChangeI), size.height),
+                    strokeWidth = 1.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(5f, 3f)))
+            }
+            val path = Path()
+            values.forEachIndexed { i, v -> if (i == 0) path.moveTo(x(i), y(v)) else path.lineTo(x(i), y(v)) }
+            drawPath(path, lineColor, style = Stroke(width = 2.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
+            drawCircle(lineColor, radius = 4.dp.toPx(), center = Offset(x(0), y(values[0])))
+        }
+    }
+    val labels = chart.labels
+    val ln = labels.size
+    val idxs = listOf(0, ln / 4, ln / 2, 3 * ln / 4, ln - 1).distinct().filter { it in labels.indices }
+    Row(Modifier.fillMaxWidth().padding(start = 30.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+        idxs.forEach { i ->
+            val isTmrw = dayChangeI != null && i == idxs.firstOrNull { it >= dayChangeI }
+            Text(if (isTmrw) "tmrw" else labels[i], color = textSec, fontSize = 11.sp,
+                fontWeight = if (isTmrw) FontWeight.SemiBold else FontWeight.Normal)
+        }
+    }
+    Spacer(Modifier.height(10.dp))
+    fun at(i: Int) = labels.getOrNull(i)?.let { "at $it" } ?: ""
+    val parts = listOfNotNull(
+        "Now ${values[0]} hPa",
+        if (values[hi] > values[0]) "high ${values[hi]} ${at(hi)}" else null,
+        if (values[lo] < values[0]) "low ${values[lo]} ${at(lo)}" else null,
+    )
+    Text(parts.joinToString(" · "),
+        color = textSec, fontSize = 12.sp)
+    Spacer(Modifier.height(6.dp))
+    Text("Measured at ground level, so the number depends on altitude — the direction is what tells you something.",
+        color = textSec.copy(alpha = 0.7f), fontSize = 12.sp, lineHeight = 17.sp)
+}
+
 // ── Precipitation: colored intensity blocks ───────────────────────────────────
 
 @Composable
@@ -2404,6 +2516,16 @@ private fun PrecipDetailContent(sheet: DetailSheet.Metric) {
     Text(sheet.value, color = accent, fontSize = 40.sp, fontWeight = FontWeight.Bold)
     Spacer(Modifier.height(14.dp))
     Text(sheet.description, color = textSec, fontSize = 15.sp, lineHeight = 22.sp)
+
+    // Expected amount by hour (V2) — the card's bars, taller. Falls back to the chance when no
+    // measurable amount is forecast (then the chart below already shows it, so skip).
+    sheet.precipOutlook?.takeIf { !it.barsAreChance }?.let { o ->
+        Spacer(Modifier.height(22.dp))
+        Text("EXPECTED AMOUNT BY HOUR", color = textSec, fontSize = 11.sp,
+            fontWeight = FontWeight.SemiBold, letterSpacing = 0.8.sp)
+        Spacer(Modifier.height(10.dp))
+        PrecipHourBars(o, sheet.chart?.labels.orEmpty(), accent, 72.dp)
+    }
 
     sheet.chart?.let { chart ->
         Spacer(Modifier.height(22.dp))
@@ -2641,6 +2763,7 @@ fun DetailSheetContent(sheet: DetailSheet, onAlertSelected: (WeatherAlert) -> Un
                 "Tides"         -> TideDetailContent(sheet)
                 "Daylight"      -> DaylightDetailContent(sheet)
                 "Humidity"      -> HumidityDetailContent(sheet)
+                "Pressure"      -> PressureDetailContent(sheet)
                 ILLNESS_TITLE   -> IllnessDetailContent(sheet)
                 else            -> DefaultMetricContent(sheet)
             }

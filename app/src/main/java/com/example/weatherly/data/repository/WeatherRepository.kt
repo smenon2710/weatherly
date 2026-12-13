@@ -27,6 +27,7 @@ import com.example.weatherly.data.prefs.RespiratoryCache
 import com.example.weatherly.data.advice.RespiratoryLevels
 import com.example.weatherly.data.model.WeatherTip
 import com.example.weatherly.data.remote.NetworkModule
+import com.example.weatherly.util.PressureTrend
 import com.example.weatherly.util.TideStations
 import com.example.weatherly.util.wmoText
 import kotlinx.coroutines.CancellationException
@@ -442,15 +443,12 @@ class WeatherRepository(private val context: Context) {
             tipsPop = maxOf(tipDay?.precipProbMax ?: 0, nextHoursMaxPop)
         }
         val tips = buildTips(tipsCode, tipDay?.highC ?: highToday, tipDay?.lowC ?: lowToday, tipsPop.takeIf { it > 0 }, tipDay?.windMaxKmh, units)
-        // A sustained drop of >= 3 hPa within the next 6 hours — a real, widely-recognized signal
-        // that unsettled weather may be approaching, independent of what the WMO code currently
-        // says. Folds into the insight list (below) as a plain sentence rather than a raw hPa
-        // reading; the pulsing hero ring it once also drove has been removed.
-        val pressureDropAlert = run {
-            val nowP = hourlyPressure.getOrNull(0)
-            val futureMin = hourlyPressure.drop(1).take(6).minOrNull()
-            nowP != null && futureMin != null && (nowP - futureMin) >= 3
-        }
+        // Falling pressure — a real, widely-recognised sign that unsettled weather may be
+        // approaching, independent of what the WMO code currently says. Folds into the insight
+        // list (below) as a plain sentence. Since versionCode 20 it uses the same Met Office
+        // 3-hour tendency as the Pressure card (PressureTrend), so the insight can't say
+        // "falling" while the card says "Steady"; before, it was a >= 3 hPa drop within 6 hours.
+        val pressureDropAlert = PressureTrend.of(hourlyPressure)?.isFalling == true
         // Every currently-true "worth knowing about today" signal, most-important first — not
         // just the single top one. index 0 backs the hero pill (WeatherData.headline); the full
         // list backs DetailSheet.Forecast's breakdown, so tapping the pill surfaces whatever ELSE
