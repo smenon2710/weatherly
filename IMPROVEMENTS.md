@@ -2394,6 +2394,19 @@ CDC source turned out to be retired. What shipped, in the Humidity detail sheet:
   marker just inside the dry band; New Jersey "Moderate" with three of five steps filled. Not yet
   checked at font scale 1.3 or in light theme.
 
+## Completed — Humidity Sheet and Illness Activity Split Apart (H1 follow-up) (2026-12-12, for versionCode 20)
+
+**Problem (user-reported):** the Humidity sheet showed absolute humidity and CDC's respiratory-illness level side by side, in matching tinted panels under one "COLD & FLU CONDITIONS" heading. They measure different things — a reading of the air now versus a weekly count of emergency-department visits across the state — but together they read as one combined health score, the kind of invented score H1 set out not to show. They also pushed the hourly humidity chart to the bottom.
+
+**Change (`ui/components/WeatherComponents.kt`):**
+- **Humidity sheet is only about the air:** big relative-humidity value; a short sentence (cloud cover, how the air feels — no repeated numbers); a readings row with dew point and absolute humidity; the "WATER IN THE AIR" dry-to-humid bar without a tinted box; a one-line caption (the cold-and-flu sentence only below 6 g/m³; otherwise it explains the measure — `absoluteHumidityNote()`); then the hourly chart.
+- **"Illness activity" card and sheet:** a full-width card under Atmosphere, after Air quality + Pressure, shown only when CDC has a current week for the place's US state (like Tides): level in its step colour, "Colds, flu, RSV & COVID-19 · <state>", and a small five-step meter. Its sheet: the level, the meter, what it means ("how busy emergency departments in <state> have been … the whole state, not your street, and isn't a forecast"), a pointer to Humidity only when the air is also very dry, and "Source: CDC · week ending …" (`RespiratoryLevels.caption()`, shortened since the sheet's text already says what's counted).
+- **Name:** the user asked for something like an "allergy and illness indicator". Not used: CDC's data covers colds, flu, RSV and COVID-19 and nothing on pollen, so an "allergy" label could read "Low" on a heavy pollen day. "Illness activity" with the list of what it counts is the honest name; an allergy indicator waits for a real US pollen source (backlog H1).
+
+No data or cache change: `WeatherData.respiratory` already carried everything.
+
+**Verified:** `assembleDebug` and `test` (176 tests, 0 failures). On the Pixel 9 Pro, debug build (`.debug` app id, the Play Store copy untouched), Franklin Township, NJ, 2026-12-12 night, 3 °C, 46%: the card shows "Moderate · Colds, flu, RSV & COVID-19 · New Jersey" with the third step filled; its sheet shows the dry-air pointer (2.7 g/m³); the Humidity sheet shows dew point −7°, 2.7 g/m³ "Very dry", the caption and the chart. Not yet checked: light theme, font scale 1.3 with JetBrains Mono, and a place outside the US (card should be absent).
+
 ## Review — Charts and Cards Smoke Test (2026-12-11)
 
 Every main-screen card and detail sheet opened on the Pixel 9 Pro (debug build, Franklin Township,

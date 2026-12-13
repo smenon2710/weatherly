@@ -52,13 +52,13 @@ object RespiratoryLevels {
     fun step(level: String): Int = LEVELS.indexOf(level)
 
     /**
-     * The caption under the Humidity sheet's level meter: "CDC · week ending Dec 5 ·
-     * emergency-department visits for colds, flu, RSV and COVID-19".
+     * The source line at the foot of the Illness activity sheet: "Source: CDC · week ending Dec 5".
+     * What CDC counts is said in the sheet's own text, so it isn't repeated here.
      */
     fun caption(a: RespiratoryActivity): String {
         val week = runCatching {
             LocalDate.parse(a.weekEnding).format(DateTimeFormatter.ofPattern("MMM d", Locale.US))
         }.getOrDefault(a.weekEnding)
-        return "CDC · week ending $week · emergency-department visits for colds, flu, RSV and COVID-19"
+        return "Source: CDC · week ending $week"
     }
 }

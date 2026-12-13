@@ -44,7 +44,7 @@ class RespiratoryLevelsTest {
 
     @Test fun `caption names the source and week, step follows CDC's order`() {
         val c = RespiratoryLevels.caption(RespiratoryActivity("New Jersey", "Moderate", "2026-12-05"))
-        assertEquals("CDC · week ending Dec 5 · emergency-department visits for colds, flu, RSV and COVID-19", c)
+        assertEquals("Source: CDC · week ending Dec 5", c)
         assertEquals(0, RespiratoryLevels.step("Very Low"))
         assertEquals(2, RespiratoryLevels.step("Moderate"))
         assertEquals(4, RespiratoryLevels.step("Very High"))

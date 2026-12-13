@@ -43,13 +43,14 @@ fun absoluteHumidityValue(ah: Double): String = "%.1f g/m³".format(java.util.Lo
 /**
  * The caption under the bar. Only very dry air gets the cold-and-flu sentence; it's worded as
  * "conditions", never as a prediction that the reader will get ill, and says plainly that the
- * weather isn't the cause.
+ * weather isn't the cause. Otherwise the caption only explains the measure: since the CDC illness
+ * level moved to its own card, the Humidity sheet stays about the air.
  */
 fun absoluteHumidityNote(ah: Double): String =
     if (ah < DRY_AIR_G_PER_M3) {
         "Research links air this dry to cold and flu viruses surviving longer and spreading more " +
             "easily. Weather doesn't make anyone ill by itself."
     } else {
-        "The amount of water actually in the air. Very dry air (under 6 g/m³) is what research " +
-            "links to colds and flu spreading more easily."
+        "The water the air actually holds, in grams per cubic metre. Unlike relative humidity, it " +
+            "doesn't depend on how warm the air is."
     }
