@@ -2480,3 +2480,26 @@ No code changed. Findings, as backlog items V1–V7 (`IMPROVEMENT_BACKLOG.md` §
 **The chat.** `ChatRepository.healthAndAirLines()` adds the facts behind the versionCode 20 cards, each from the same code as its card: AIR MOISTURE (flu sentence only when very dry), PRESSURE TREND (`PressureTrend.sentence`), UV PEAK (`util/UvPeak.kt`, now shared with the UV sheet), RAIN/SNOW OUTLOOK (`PrecipOutlook`), ILLNESS ACTIVITY (CDC level, state, week; "not a forecast, and not anyone's personal risk", or "no CDC data for this place"), "this app has no pollen or allergy data", and poor visibility with its cause ("visibility down to 0.2 mi (fog)"). New rules: health questions only from those lines, no personal-risk estimates, no medical advice (suggest a doctor or official guidance), flu only in the moisture line's words and never extended to colds/RSV/COVID-19, no pollen guesses, no claims that pressure causes headaches. Six new `ChatPromptTest` cases, three `AirMoistureTest` cases; 202 tests, 0 failures.
 
 **Checked with Gemini Nano on the Pixel 9 Pro** (debug build, Franklin Township NJ, 3 °C, 50%): "Is the air dry today?" → "very dry… 2.3 g of water per kg of air"; "Is the flu going around here?" → CDC Moderate in New Jersey, week ending Dec 5, ER visits statewide, "not a forecast for you"; "Is pollen bad today?" → "The app has no pollen data"; "Is pressure dropping, will it give me a headache?" → steady over the next 3 hours, "the app can't tell if it will cause any symptoms"; "When is UV strongest tomorrow?" → "around 12 PM tomorrow (Sunday, Dec 13)". One try each — Nano has varied between runs before, so this shows the data arrives and the rules hold, not that every phrasing will.
+
+## Completed — Status Notification Looks Only 3 Hours Ahead (N1 follow-up) (2026-12-13, for versionCode 20)
+
+**Problem.** The expanded status notification looked crowded. Two of its lines reached well past the
+next few hours: rain/snow used `PrecipOutlook`'s full 24-hour window (at 7 PM it could say "Rain from
+about 9 AM tomorrow", and that could become the collapsed line), and wind used today's peak gust from
+the daily forecast, so at 9 PM it could still report gusts that ended at noon. UV looked 12 hours ahead.
+
+**Decision (user, 2026-12-13).** An ongoing notification is about what's happening soon, as in Pixel
+Weather and Apple Weather; nothing beyond a 2–3 hour window. The app's own cards keep the 24-hour view.
+
+**Change.**
+- `StatusNotificationText.HOURS_AHEAD = 3`: rain/snow, gusts and UV consider now plus the next 3 hours.
+- `PrecipOutlook.of(w, hoursAhead)` takes an optional window; with one, "falling now" with no let-up
+  in sight reads "Raining now, for at least the next 3 hours." The card and chat call it without one
+  and are unchanged.
+- Wind is the highest of the current gust and the next 3 hours' hourly gusts, worded "Windy: gusts up
+  to 30 mph" (no "today").
+- Alerts, air quality (current) and feels-like/high/low are unchanged.
+
+**Checked.** Unit tests: 204 pass, including two new `StatusNotificationTextTest` cases (rain, a
+strong gust and high UV 4–5 hours out leave only the basic line; rain within 3 hours is shown). Not
+yet seen on a device.

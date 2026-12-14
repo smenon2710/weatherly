@@ -16,6 +16,7 @@ class StatusNotificationTextTest {
         rain: List<Double> = chances.map { 0.0 },
         uv: List<Int> = List(6) { 0 },
         aqi: Int? = 40,
+        gusts: List<Int> = List(6) { 15 },
         gustMax: Int? = 15,
         windUnit: String = "km/h",
         alerts: List<WeatherAlert> = emptyList(),
@@ -24,7 +25,7 @@ class StatusNotificationTextTest {
         return WeatherData(
             locationName = "Current location", currentTempC = 3, highTodayC = 10, lowTodayC = 2, realFeelC = -2,
             condition = "Clear sky", currentIcon = 0, isDay = false, humidity = 50,
-            windKmh = 10, windGustKmh = 15, windDir = "SW", windUnit = windUnit, pressureHpa = 1020,
+            windKmh = 10, windGustKmh = gusts.first(), windDir = "SW", windUnit = windUnit, pressureHpa = 1020,
             cloudCoverPct = 0, precipMm = 0.0, precipUnit = "mm", currentRainMm = 0.0, currentSnowfall = 0.0,
             uvIndex = uv.first(), uvLabel = "Low", visibility = 20, visibilityUnit = "km",
             aqi = aqi, aqiLabel = if ((aqi ?: 0) > 150) "Unhealthy" else "Unhealthy (sensitive)",
@@ -38,6 +39,7 @@ class StatusNotificationTextTest {
                 icon = 0, phrase = "Clear", sunrise = null, sunset = null, uvMax = null, precipProbMax = null,
                 windMaxKmh = null, precipSumMm = null, windGustMaxKmh = gustMax)),
             hourlyPrecipAmount = rain, hourlySnowfall = chances.map { 0.0 },
+            hourlyWindGust = gusts,
             alerts = alerts,
         )
     }
@@ -66,11 +68,28 @@ class StatusNotificationTextTest {
     }
 
     @Test fun `wind, UV and air quality only when notable, wind in the user's unit`() {
-        val t = StatusNotificationText.build(weather(gustMax = 30, windUnit = "mph", uv = listOf(2, 5, 7, 6, 3, 1), aqi = 151))
-        assertTrue(t.lines.toString(), "Windy: gusts up to 30 mph today" in t.lines)
+        val t = StatusNotificationText.build(weather(
+            gusts = listOf(12, 18, 30, 20, 10, 10), windUnit = "mph", uv = listOf(2, 5, 7, 6, 3, 1), aqi = 151))
+        assertTrue(t.lines.toString(), "Windy: gusts up to 30 mph" in t.lines)
         assertTrue(t.lines.toString(), "UV high (7) around 2 PM" in t.lines)
         assertTrue(t.lines.toString(), "Air quality 151 · Unhealthy" in t.lines)
-        val calm = StatusNotificationText.build(weather(gustMax = 20, windUnit = "mph", uv = listOf(5, 5, 5, 5, 5, 5), aqi = 100))
+        val calm = StatusNotificationText.build(weather(
+            gusts = List(6) { 20 }, windUnit = "mph", uv = listOf(5, 5, 5, 5, 5, 5), aqi = 100))
         assertEquals(1, calm.lines.size)
+    }
+
+    @Test fun `nothing more than 3 hours ahead`() {
+        // Rain, a strong gust and high UV all 4-5 hours out; today's peak gust (earlier) was strong too.
+        val t = StatusNotificationText.build(weather(
+            chances = listOf(0, 10, 10, 20, 80, 90), rain = listOf(0.0, 0.0, 0.0, 0.0, 2.0, 3.0),
+            gusts = listOf(10, 10, 10, 10, 60, 60), gustMax = 70, uv = listOf(1, 2, 3, 4, 8, 9)))
+        assertEquals("Feels like -2° · H:10° L:2°", t.collapsed)
+        assertEquals(listOf("Feels like -2° · H:10° L:2°"), t.lines)
+    }
+
+    @Test fun `rain within 3 hours is shown`() {
+        val t = StatusNotificationText.build(weather(
+            chances = listOf(0, 10, 50, 70, 10, 0), rain = listOf(0.0, 0.0, 0.4, 1.0, 0.0, 0.0)))
+        assertEquals("Rain from about 2 PM, heaviest around 3 PM.", t.collapsed)
     }
 }

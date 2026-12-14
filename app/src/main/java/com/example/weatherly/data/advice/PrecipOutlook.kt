@@ -36,8 +36,12 @@ object PrecipOutlook {
         val barsAreChance: Boolean
     )
 
-    fun of(w: WeatherData): Outlook? {
-        val hours = w.hourly
+    /**
+     * [hoursAhead] limits the look to now plus that many hours (the status notification uses 3);
+     * null looks at the whole hourly window, as the card and the chat do.
+     */
+    fun of(w: WeatherData, hoursAhead: Int? = null): Outlook? {
+        val hours = hoursAhead?.let { w.hourly.take(it + 1) } ?: w.hourly
         val n = hours.size
         if (n == 0) return null
         val chances = hours.map { it.precipChance ?: 0 }
@@ -89,7 +93,11 @@ object PrecipOutlook {
         val headline = if (fallingNow) {
             val verb = when (kind) { "snow" -> "Snowing now"; "rain" -> "Raining now"; else -> "Rain and snow now" }
             val stop = (1 until n).firstOrNull { chances[it] < 30 && !ForecastBriefing.isPrecip(hours[it].icon) }
-            if (stop != null) "$verb, easing around ${at(stop)}." else "$verb, and for most of the next $n hours."
+            when {
+                stop != null -> "$verb, easing around ${at(stop)}."
+                hoursAhead != null -> "$verb, for at least the next $hoursAhead hours."
+                else -> "$verb, and for most of the next $n hours."
+            }
         } else {
             val start = firstLikely!!
             val from = if (at(start) == "now") "$noun likely now" else "$noun from about ${at(start)}"
