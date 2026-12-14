@@ -2501,5 +2501,15 @@ Weather and Apple Weather; nothing beyond a 2–3 hour window. The app's own car
 - Alerts, air quality (current) and feels-like/high/low are unchanged.
 
 **Checked.** Unit tests: 204 pass, including two new `StatusNotificationTextTest` cases (rain, a
-strong gust and high UV 4–5 hours out leave only the basic line; rain within 3 hours is shown). Not
-yet seen on a device.
+strong gust and high UV 4–5 hours out leave only the basic line; rain within 3 hours is shown).
+
+**On the Pixel 9 Pro (debug build, `476a47a`, 2026-12-13 7:46 PM, °C · mph).** The forecast had rain
+from about 1 PM the next day (54% rising to 100%, 13.7 mm in the 3 PM hour) — 18 hours out. The
+notification read "8° · Overcast" / "Feels like 5° · H:14° L:-1°" with nothing more when expanded;
+the old version would have led with "Rain from about 1 PM tomorrow, heaviest around 3 PM tomorrow."
+The app's Rain card still showed that sentence and 30.0 mm over its 24-hour view, as intended (the
+card appears whenever an hour in the next 24 reaches 40%; that is V2, not this change). Gusts in
+the next 3 hours were 15–16 mph, under the 40 km/h line, so no wind line. After `adb install -r`
+the notification was not back at the first check, seconds after the install; it was there after
+the app was opened, and the user also saw it return — the restore after an update works, just not
+instantly. Still to see: the rain line appearing once rain is within 3 hours.
