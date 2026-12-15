@@ -96,4 +96,117 @@ class PrecipOutlookTest {
         assertTrue(o.barsAreChance)
         assertTrue(o.description, "Little is expected to build up." in o.description)
     }
+
+    // ── The chart's real scale (one-chart precipitation sheet) ──────────────────
+
+    @Test fun `bars are on a real scale, so a drizzle stays short`() {
+        val o = PrecipOutlook.of(weather(
+            chances = listOf(50, 60, 60),
+            rain = listOf(0.1, 0.3, 0.2)
+        ))!!
+        assertEquals("mm", o.scaleUnit)
+        // Never below light rain's limit, so 0.3 mm doesn't fill the chart.
+        assertEquals(2.5, o.scaleTop, 1e-9)
+        assertEquals(0.3f / 2.5f, o.bars[1], 1e-6f)
+        assertEquals(emptyList<Double>(), o.bandLines)
+        assertEquals("0.3 mm/h", o.peakRate)
+    }
+
+    @Test fun `heavier rain rounds the scale up and shows the AMS lines inside it`() {
+        val o = PrecipOutlook.of(weather(
+            chances = listOf(60, 80, 90),
+            rain = listOf(1.0, 6.0, 3.0)
+        ))!!
+        assertEquals(10.0, o.scaleTop, 1e-9)
+        assertEquals(listOf(2.5, 7.6), o.bandLines)
+        assertEquals(0.6f, o.bars[1], 1e-6f)
+        assertEquals(listOf(60, 80, 90), o.chances)
+        assertEquals(listOf("Now", "1 PM", "2 PM"), o.labels)
+    }
+
+    @Test fun `inches use the AMS inch limits`() {
+        val o = PrecipOutlook.of(weather(
+            chances = listOf(60, 80),
+            rain = listOf(0.05, 0.25),
+            precipUnit = "in", snowUnit = "in"
+        ))!!
+        assertEquals("in", o.scaleUnit)
+        assertEquals(0.3, o.scaleTop, 1e-9)
+        assertEquals(listOf(0.1), o.bandLines)
+        assertEquals("moderate", PrecipOutlook.rainIntensity(0.25, "in"))
+    }
+
+    @Test fun `rain intensity follows the AMS limits`() {
+        assertEquals("light", PrecipOutlook.rainIntensity(2.5, "mm"))
+        assertEquals("moderate", PrecipOutlook.rainIntensity(2.6, "mm"))
+        assertEquals("moderate", PrecipOutlook.rainIntensity(7.6, "mm"))
+        assertEquals("heavy", PrecipOutlook.rainIntensity(7.7, "mm"))
+    }
+
+    @Test fun `snow alone is on a snow scale with no rain bands`() {
+        val o = PrecipOutlook.of(weather(
+            chances = listOf(60, 70),
+            snow = listOf(0.4, 1.4),
+            codes = listOf(71, 73)
+        ))!!
+        assertEquals("cm", o.scaleUnit)
+        assertEquals(2.0, o.scaleTop, 1e-9)
+        assertEquals(emptyList<Double>(), o.bandLines)
+        assertEquals("1.4 cm/h", o.peakRate)
+        assertEquals(false, o.snowAsWater)
+    }
+
+    @Test fun `rain and snow share one scale, snow as melted water`() {
+        val o = PrecipOutlook.of(weather(
+            chances = listOf(60, 70),
+            rain = listOf(1.0, 0.0),
+            snow = listOf(0.0, 7.0)
+        ))!!
+        assertEquals("mm", o.scaleUnit)
+        assertTrue(o.snowAsWater)
+        // 7 cm of snow = 10 mm of water (Open-Meteo).
+        assertEquals(10.0, o.scaleTop, 1e-9)
+        assertEquals(1f, o.bars[1], 1e-6f)
+        assertNull(o.peakRate)
+        assertEquals(emptyList<Double>(), o.bandLines)
+    }
+
+    @Test fun `nothing measurable draws the chance out of 100 percent`() {
+        val o = PrecipOutlook.of(weather(chances = listOf(10, 50, 40)))!!
+        assertEquals("%", o.scaleUnit)
+        assertEquals(100.0, o.scaleTop, 1e-9)
+        assertEquals(0.5f, o.bars[1], 1e-6f)
+        assertNull(o.peakRate)
+    }
+
+    @Test fun `the caption explains the scale in words`() {
+        val drizzle = PrecipOutlook.of(weather(chances = listOf(50, 60), rain = listOf(0.1, 0.3)))!!
+        assertEquals(
+            "Wettest hour: 0.3 mm/h, light rain. Light rain is up to 2.5 mm an hour. " +
+                "Percentages are the chance of rain or snow in that hour.",
+            PrecipOutlook.chartCaption(drizzle)
+        )
+        val heavy = PrecipOutlook.of(weather(chances = listOf(60, 90), rain = listOf(1.0, 7.6)))!!
+        val text = PrecipOutlook.chartCaption(heavy)
+        assertTrue(text, "Wettest hour: 7.6 mm/h, moderate rain." in text)
+        assertTrue(text, "moderate (2.5 mm) and heavy (7.6 mm) rain start" in text)
+
+        val chance = PrecipOutlook.of(weather(chances = listOf(10, 50)))!!
+        assertTrue(PrecipOutlook.chartCaption(chance).startsWith("Too little is forecast to measure"))
+
+        val snow = PrecipOutlook.of(weather(chances = listOf(60, 70), snow = listOf(0.4, 1.4), codes = listOf(71, 73)))!!
+        assertTrue(PrecipOutlook.chartCaption(snow).startsWith("Heaviest hour: 1.4 cm/h of snow."))
+    }
+
+    @Test fun `the chance row includes the peak chance and the wettest hour`() {
+        // 24 hours; wettest hour 13, peak chance at hour 20.
+        val chances = List(24) { if (it == 20) 70 else 30 }.toMutableList().also { it[0] = 59 }
+        val rain = List(24) { if (it == 13) 3.2 else 0.0 }
+        val o = PrecipOutlook.of(weather(chances = chances, rain = rain))!!
+        val hours = PrecipOutlook.chanceLabelHours(o)
+        assertTrue(hours.toString(), 13 in hours && 20 in hours && 0 in hours)
+        // Regular hours next to them (12, 15, 18, 21) are dropped.
+        assertTrue(hours.toString(), listOf(12, 15, 18, 21).none { it in hours })
+        assertEquals(listOf(0, 3, 6, 9, 13, 20), hours)
+    }
 }

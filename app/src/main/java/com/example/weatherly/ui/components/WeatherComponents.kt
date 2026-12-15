@@ -1261,8 +1261,8 @@ fun PressureTrendTile(data: MetricTileData, trend: PressureTrend, onClick: () ->
     }
 }
 
-/** Hourly bars (0..1), snow hours in the snow colour, with a time axis — the precipitation card
- * and sheet. */
+/** Hourly bars (0..1 of the outlook's real scale, so a drizzle draws short bars), snow hours in
+ * the snow colour, with a time axis — the precipitation card. */
 @Composable
 private fun PrecipHourBars(outlook: PrecipOutlook.Outlook, labels: List<String>, accent: Color, height: Dp) {
     val track = TextSecondary.copy(alpha = 0.10f)
@@ -1302,7 +1302,8 @@ private fun precipLabel(o: PrecipOutlook.Outlook) = when (o.kind) {
 /**
  * Precipitation card (V2, versionCode 20), placed right after the 7-day forecast and shown only
  * when [PrecipOutlook.of] finds rain or snow falling or likely in the next 24 hours: when it
- * starts, when it's heaviest, how much, and a bar per hour of the expected amount. Replaced an
+ * starts, when it's heaviest, how much, a bar per hour of the expected amount on the same real
+ * scale as the sheet, and the heaviest hour's amount. Replaced an
  * always-on card that read "0 mm · In last hour" over a flat line on dry days.
  */
 @Composable
@@ -1319,16 +1320,19 @@ fun PrecipOutlookCard(data: WeatherData, outlook: PrecipOutlook.Outlook, onClick
             Text(outlook.headline, color = TextPrimary, fontSize = 15.sp, lineHeight = 21.sp)
             Spacer(Modifier.height(12.dp))
             PrecipHourBars(outlook, data.hourLabels, accent, 40.dp)
+            outlook.peakRate?.let {
+                Spacer(Modifier.height(4.dp))
+                Text("Heaviest hour $it", color = TextSecondary, fontSize = 11.sp, maxLines = 1)
+            }
         }
     }
 }
 
 /** The precipitation sheet for [outlook] — opened from [PrecipOutlookCard]. */
 fun precipSheet(d: WeatherData, outlook: PrecipOutlook.Outlook): DetailSheet.Metric {
-    val chance = buildMetricTiles(d).firstOrNull { it.label == "Precipitation" }?.chart
     return DetailSheet.Metric(
-        precipIcon(outlook), precipAccent(outlook), "Precipitation", outlook.value, outlook.description, chance,
-        hourlySnowfall = d.hourlySnowfall, precipOutlook = outlook,
+        precipIcon(outlook), precipAccent(outlook), "Precipitation", outlook.value, outlook.description, null,
+        precipOutlook = outlook,
     )
 }
 
@@ -1640,10 +1644,6 @@ sealed interface DetailSheet {
         // WindDetailContent show "gusts up to X later today" instead of just the current reading.
         val windGustMax: String? = null,
         val hourlyActualTemps: List<Int>? = null,
-        // Aligned with `chart.values` by index — lets PrecipDetailContent color each hour's bar by
-        // its real type (rain vs snow) rather than a single rain-only intensity palette applied
-        // uniformly regardless of what's actually falling that hour.
-        val hourlySnowfall: List<Double>? = null,
         // Today's full high/low tide predictions — only ever non-null for the "Tides" tile.
         val tideEvents: List<TideEvent>? = null,
         // The week's days, for the "Daylight" sheet's sunrise/sunset list.
@@ -1657,7 +1657,8 @@ sealed interface DetailSheet {
         // Humidity sheet on purpose — a weekly count of ER visits isn't a reading of the air, and
         // side by side the two read as one combined health score.
         val respiratory: RespiratoryActivity? = null,
-        // "Precipitation" sheet only (V2): when it starts and how much, plus per-hour amount bars.
+        // "Precipitation" sheet only (V2): when it starts and how much; the chart's bars, scale,
+        // dashed lines and hourly chances.
         val precipOutlook: PrecipOutlook.Outlook? = null,
     ) : DetailSheet
 
@@ -1976,10 +1977,6 @@ private fun buildMetricTiles(d: WeatherData): List<MetricTileData> = buildList {
             ?: "Air pressure is ${d.pressureHpa ?: 0} hPa. Falling pressure often comes before cloud, rain or wind; rising pressure, before settled weather.",
         chart(d.hourlyPressure, "hPa"),
         gaugeFraction = d.pressureHpa?.let { ((it - 960) / 90f).coerceIn(0f, 1f) }))
-    // Precipitation: only the hourly chance chart, for the precipitation sheet (precipSheet()).
-    // The card and its wording come from PrecipOutlook since V2 (versionCode 20).
-    add(MetricTileData(Icons.Filled.Grain, "Precipitation", "", null, Cyan, "",
-        chart = chart(d.hourlyPrecipProb, "%", 0f..100f)))
 }
 
 /** US AQI band → colour (green → maroon). */
@@ -2012,17 +2009,7 @@ private fun windIntensityColor(speedKmh: Float): Color = when {
     else       -> Color(0xFFC05050)
 }
 
-private fun precipIntensityColor(prob: Float): Color = when {
-    prob < 20 -> Color(0xFF5B9B78)
-    prob < 40 -> Color(0xFF8AB870)
-    prob < 60 -> Color(0xFFC8A86A)
-    prob < 80 -> Color(0xFFCC7B40)
-    else      -> Color(0xFFC05050)
-}
-
-// Distinct from the green→red rain-intensity ramp above on purpose — a snow hour is a different
-// hazard, not just "more intense rain," so it gets one fixed color at any probability rather than
-// running through that ramp.
+// Snow hours in the precipitation card and sheet, so a snow hour reads differently from rain.
 private val snowBarColor = Color(0xFF5AA0C4)
 
 // ── Air quality (V4) and UV (V5): coloured by band, with the band scale ─────────
@@ -2709,13 +2696,12 @@ private fun PressureDetailContent(sheet: DetailSheet.Metric) {
         color = textSec.copy(alpha = 0.7f), fontSize = 12.sp, lineHeight = 17.sp)
 }
 
-// ── Precipitation: colored intensity blocks ───────────────────────────────────
+// ── Precipitation: one chart, amount on a real scale ─────────────────────────
 
 @Composable
 private fun PrecipDetailContent(sheet: DetailSheet.Metric) {
     val accent = sheet.accent
     val textSec = TextSecondary
-    val annotCapture = TextSecondary.copy(alpha = 0.50f)
 
     SectionLabel(sheet.icon, sheet.title, accent)
     Spacer(Modifier.height(14.dp))
@@ -2723,93 +2709,123 @@ private fun PrecipDetailContent(sheet: DetailSheet.Metric) {
     Spacer(Modifier.height(14.dp))
     Text(sheet.description, color = textSec, fontSize = 15.sp, lineHeight = 22.sp)
 
-    // Expected amount by hour (V2) — the card's bars, taller. Falls back to the chance when no
-    // measurable amount is forecast (then the chart below already shows it, so skip).
-    sheet.precipOutlook?.takeIf { !it.barsAreChance }?.let { o ->
-        Spacer(Modifier.height(22.dp))
-        Text("EXPECTED AMOUNT BY HOUR", color = textSec, fontSize = 11.sp,
-            fontWeight = FontWeight.SemiBold, letterSpacing = 0.8.sp)
-        Spacer(Modifier.height(10.dp))
-        PrecipHourBars(o, sheet.chart?.labels.orEmpty(), accent, 72.dp)
+    val o = sheet.precipOutlook ?: return
+    Spacer(Modifier.height(22.dp))
+    Text(if (o.barsAreChance) "CHANCE BY HOUR" else "EXPECTED AMOUNT BY HOUR", color = textSec, fontSize = 11.sp,
+        fontWeight = FontWeight.SemiBold, letterSpacing = 0.8.sp)
+    Spacer(Modifier.height(10.dp))
+    PrecipScaleChart(o, accent)
+    Spacer(Modifier.height(12.dp))
+    Text(PrecipOutlook.chartCaption(o), color = textSec.copy(alpha = 0.8f), fontSize = 12.sp, lineHeight = 17.sp)
+}
+
+/**
+ * The precipitation sheet's chart: one bar per hour on a real scale — the expected amount in mm,
+ * in or cm, labelled on the left, with dashed lines where moderate and heavy rain start (AMS) —
+ * and under it the chance every third hour and at the peak and wettest hours. When nothing measurable is forecast the bars are the
+ * chance (0–100%) with a dashed line at 40%, "likely", and the row of percentages is left out.
+ */
+@Composable
+private fun PrecipScaleChart(o: PrecipOutlook.Outlook, accent: Color) {
+    val n = o.bars.size
+    if (n == 0) return
+    val textSec = TextSecondary
+    val guide = textSec.copy(alpha = 0.30f)
+    val track = textSec.copy(alpha = 0.08f)
+    val measurer = rememberTextMeasurer()
+    val labelStyle = LocalTextStyle.current.copy(color = textSec, fontSize = 10.sp)
+    val chance = o.barsAreChance
+    val top = o.scaleTop
+    // Value labels on the left: the top (with its unit), 0, and each dashed line.
+    val lines = if (chance) listOf(PrecipOutlook.LIKELY.toDouble()) else o.bandLines
+    val topText = measurer.measure(if (chance) "100%" else "${PrecipOutlook.scaleNumber(top)} ${o.scaleUnit}", labelStyle)
+    val zeroText = measurer.measure(if (chance) "0%" else "0", labelStyle)
+    val lineTexts = lines.map { measurer.measure(if (chance) "${PrecipOutlook.scaleNumber(it)}%" else PrecipOutlook.scaleNumber(it), labelStyle) }
+    val density = LocalDensity.current
+    val axisPx = (listOf(topText, zeroText) + lineTexts).maxOf { it.size.width } + with(density) { 6.dp.toPx() }
+    val dayChangeI = o.labels.indexOfFirst { it == "12 AM" }.takeIf { it > 0 }
+
+    Canvas(Modifier.fillMaxWidth().height(128.dp)) {
+        val plotTop = topText.size.height / 2f
+        val plotBottom = size.height - zeroText.size.height / 2f
+        val plotH = plotBottom - plotTop
+        val gap = 2.dp.toPx()
+        val plotW = size.width - axisPx
+        val barW = ((plotW - gap * (n - 1)) / n).coerceAtLeast(1f)
+        val r = CornerRadius(2.dp.toPx())
+        fun yOf(v: Double) = plotBottom - plotH * (v / top).toFloat().coerceIn(0f, 1f)
+        val dash = PathEffect.dashPathEffect(floatArrayOf(6f, 4f))
+
+        o.bars.forEachIndexed { i, v ->
+            val x = axisPx + i * (barW + gap)
+            drawRoundRect(track, Offset(x, plotTop), Size(barW, plotH), r)
+            val h = (v.coerceIn(0f, 1f) * plotH).coerceAtLeast(if (v > 0f) 2.dp.toPx() else 0f)
+            if (h > 0f) {
+                drawRoundRect(if (o.snowHours.getOrElse(i) { false }) snowBarColor else accent,
+                    Offset(x, plotBottom - h), Size(barW, h), r)
+            }
+        }
+        // Guides over the bars, so a tall bar doesn't hide them.
+        listOf(plotTop, plotBottom).forEach { gy ->
+            drawLine(guide, Offset(axisPx, gy), Offset(size.width, gy), strokeWidth = 0.75.dp.toPx())
+        }
+        lines.forEach { v ->
+            val gy = yOf(v)
+            drawLine(textSec.copy(alpha = 0.55f), Offset(axisPx, gy), Offset(size.width, gy),
+                strokeWidth = 1.dp.toPx(), pathEffect = dash)
+        }
+        // Labels, top and 0 first; a line label too close to one already drawn is left out.
+        val drawn = mutableListOf<Float>()
+        fun label(t: androidx.compose.ui.text.TextLayoutResult, y: Float) {
+            if (drawn.any { kotlin.math.abs(it - y) < t.size.height }) return
+            drawn += y
+            drawText(t, topLeft = Offset(axisPx - 6.dp.toPx() - t.size.width,
+                (y - t.size.height / 2f).coerceIn(0f, size.height - t.size.height)))
+        }
+        label(topText, plotTop)
+        label(zeroText, plotBottom)
+        lines.forEachIndexed { k, v -> label(lineTexts[k], yOf(v)) }
+
+        if (dayChangeI != null && dayChangeI < n) {
+            val x = axisPx + dayChangeI * (barW + gap) - gap / 2f
+            drawLine(guide, Offset(x, 0f), Offset(x, size.height), strokeWidth = 1.dp.toPx(),
+                pathEffect = PathEffect.dashPathEffect(floatArrayOf(4f, 3f)))
+        }
     }
+    val axisDp = with(density) { axisPx.toDp() }
+    if (!chance && o.chances.size >= n) {
+        Spacer(Modifier.height(4.dp))
+        ChanceRow(o.chances.take(n), PrecipOutlook.chanceLabelHours(o), accent, Modifier.padding(start = axisDp))
+    }
+    Spacer(Modifier.height(4.dp))
+    HourAxisLabels(o.labels, dayChangeI, n, Modifier.padding(start = axisDp))
+}
 
-    sheet.chart?.let { chart ->
-        Spacer(Modifier.height(22.dp))
-        // Open-Meteo's precipitation_probability doesn't distinguish rain from snow — it's the
-        // chance of *any* precipitation — so this label must stay type-neutral. It used to read
-        // "HOURLY RAIN CHANCE" unconditionally, which was flatly wrong on days the headline value
-        // above correctly says "Snow expected".
-        Text("HOURLY PRECIPITATION CHANCE", color = textSec, fontSize = 11.sp,
-            fontWeight = FontWeight.SemiBold, letterSpacing = 0.8.sp)
-        Spacer(Modifier.height(8.dp))
-
-        // Intensity legend — plus a distinct snow swatch, since the bars below now color
-        // snow-forecast hours with that same color regardless of intensity rather than running
-        // them through the rain-only green→red ramp.
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            listOf("Low" to precipIntensityColor(10f), "Moderate" to precipIntensityColor(30f),
-                   "High" to precipIntensityColor(55f), "Very high" to precipIntensityColor(75f),
-                   "❄️ Snow" to snowBarColor)
-                .forEach { (label, color) ->
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Box(Modifier.size(8.dp).background(color, RoundedCornerShape(2.dp)))
-                        Spacer(Modifier.width(4.dp))
-                        Text(label, color = textSec, fontSize = 10.sp)
-                    }
-                }
-        }
-        Spacer(Modifier.height(10.dp))
-
-        val values = chart.values
-        val dayChangeI = chart.dayChangeIndex
-        val snowfall = sheet.hourlySnowfall
-        Canvas(modifier = Modifier.fillMaxWidth().height(128.dp)) {
-            val n = values.size
-            val gap = 2.5.dp.toPx()
-            val barW = ((size.width - gap * (n - 1)) / n).coerceAtLeast(1f)
-            val r = CornerRadius(3.dp.toPx())
-
-            listOf(0.30f, 0.70f).forEach { frac ->
-                val y = size.height * (1f - frac)
-                drawLine(annotCapture, Offset(0f, y), Offset(size.width, y),
-                    strokeWidth = 0.75.dp.toPx(),
-                    pathEffect = PathEffect.dashPathEffect(floatArrayOf(6f, 4f)))
-            }
-
-            values.forEachIndexed { i, prob ->
-                val barH = (prob / 100f) * size.height
-                if (barH > 1.dp.toPx()) {
-                    // Real per-hour type, not a guess: a snow hour gets the snow color at every
-                    // intensity, rather than running through the rain-only green→red ramp, which
-                    // is exactly the "chart doesn't distinguish rain from snow" inaccuracy this fixes.
-                    val isSnowHour = (snowfall?.getOrNull(i) ?: 0.0) > 0.0
-                    val barColor = if (isSnowHour) snowBarColor else precipIntensityColor(prob)
-                    drawRoundRect(barColor,
-                        topLeft = Offset(i * (barW + gap), size.height - barH),
-                        size = Size(barW, barH), cornerRadius = r)
-                }
-            }
-
-            if (dayChangeI != null && dayChangeI in 1 until n) {
-                val x = (dayChangeI * (barW + gap)) - gap / 2f
-                drawLine(annotCapture.copy(alpha = 0.55f), Offset(x, 0f), Offset(x, size.height),
-                    strokeWidth = 1.dp.toPx(),
-                    pathEffect = PathEffect.dashPathEffect(floatArrayOf(5f, 3f)))
-            }
-        }
-
-        // Time axis
-        val n = chart.labels.size
-        val idxs = listOf(0, n / 4, n / 2, 3 * n / 4, n - 1).distinct().filter { it in chart.labels.indices }
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+/** The chances at [idxs] ([PrecipOutlook.chanceLabelHours]), each under its own bar; "likely"
+ * chances (40%+) in bold accent. */
+@Composable
+private fun ChanceRow(chances: List<Int>, idxs: List<Int>, accent: Color, modifier: Modifier = Modifier) {
+    val textSec = TextSecondary
+    val n = chances.size
+    Layout(
+        modifier = modifier.fillMaxWidth(),
+        content = {
             idxs.forEach { i ->
-                val isTmrw = dayChangeI != null && i == idxs.firstOrNull { it >= dayChangeI }
-                Text(if (isTmrw) "tmrw" else chart.labels[i], color = textSec, fontSize = 11.sp,
-                    fontWeight = if (isTmrw) FontWeight.SemiBold else FontWeight.Normal)
+                val likely = chances[i] >= PrecipOutlook.LIKELY
+                Text("${chances[i]}%", color = if (likely) accent else textSec, fontSize = 10.sp, maxLines = 1,
+                    fontWeight = if (likely) FontWeight.SemiBold else FontWeight.Normal)
             }
         }
-        Spacer(Modifier.height(10.dp))
-        Text("— — 30%: possible  ·  70%: likely", color = textSec.copy(alpha = 0.55f), fontSize = 11.sp)
+    ) { measurables, constraints ->
+        val w = constraints.maxWidth
+        val placeables = measurables.map { it.measure(constraints.copy(minWidth = 0)) }
+        val h = placeables.maxOfOrNull { it.height } ?: 0
+        layout(w, h) {
+            placeables.forEachIndexed { k, pl ->
+                val center = (idxs[k] + 0.5f) / n * w
+                pl.place((center - pl.width / 2f).roundToInt().coerceIn(0, (w - pl.width).coerceAtLeast(0)), 0)
+            }
+        }
     }
 }
 

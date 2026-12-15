@@ -2513,3 +2513,41 @@ the next 3 hours were 15–16 mph, under the 40 km/h line, so no wind line. Afte
 the notification was not back at the first check, seconds after the install; it was there after
 the app was opened, and the user also saw it return — the restore after an update works, just not
 instantly. Still to see: the rain line appearing once rain is within 3 hours.
+
+## Completed — Precipitation Sheet: One Chart on a Real Scale (2026-12-14, for versionCode 20)
+
+**Problem (user report).** The Precipitation sheet had two charts. The first, "Expected amount by
+hour", had no scale, and couldn't have one: `PrecipOutlook` divided every hour by the wettest hour,
+so the tallest bar always filled the chart and 0.1 mm of drizzle looked like a 10 mm downpour (the
+card's bars too). The second, the hourly chance, had its own colour legend and time labels that
+didn't sit under their bars, and guide lines at 30%/70% when the rest of the app calls 40% "likely".
+
+**Change.**
+- `PrecipOutlook.Outlook` carries a real scale: `scaleUnit` (mm/in for rain, cm/in for snow alone,
+  % when nothing measurable is forecast), `scaleTop` (a round number at or above the wettest hour,
+  never below light rain's limit), `bandLines`, `chances`, `labels`, `peakRate`/`peakAmount`.
+  `bars` are now fractions of `scaleTop`, so the card and sheet draw the same honest heights.
+- Rain bands from the AMS Glossary of Meteorology, "Rain" (https://glossary.ametsoc.org/wiki/Rain):
+  light up to 0.25 cm (0.10 in) an hour, moderate up to 0.76 cm (0.30 in), heavy above. Checked
+  2026-12-14 before coding. Snow gets no bands: there is no standard snowfall-amount scale (NWS
+  grades snow intensity by visibility). A mix of rain and snow is drawn on the rain scale with snow
+  as melted water, using Open-Meteo's own ratio (7 cm snow = 10 mm water), so there is one scale.
+- The sheet's two charts became one (`PrecipScaleChart`): amount bars, values on the left, dashed
+  band lines, a row of chances under the bars (every third hour plus the peak-chance and wettest
+  hours — first version showed only every third hour, and the "peaks at 70%" in the text wasn't on
+  the chart), `HourAxisLabels`, and a caption (`chartCaption()`): "Wettest hour: 3.2 mm/h, moderate
+  rain. The dashed line is where moderate rain starts (2.5 mm an hour). Percentages are the chance
+  of rain or snow in that hour." With nothing measurable it shows the chance with a 40% line.
+- The card adds "Heaviest hour 3.2 mm/h" under its bars.
+- Removed: the second chart, its legend, `precipIntensityColor()`, the "Precipitation" entry in
+  `buildMetricTiles` (it existed only to feed that chart) and `DetailSheet.Metric.hourlySnowfall`.
+
+**Checked.** Unit tests: 213 pass, 9 new in `PrecipOutlookTest` (drizzle stays short, the scale
+rounds up and shows the AMS lines, inches, intensity limits, snow scale, rain and snow as water,
+chance-only, the caption, the chance row's hours). On the Pixel 9 Pro (debug build, 2026-12-14,
+10 PM, Franklin Township, dense drizzle, 11.1 mm over 24 hours, wettest hour 3.2 mm): the card's
+bars on a 0–5 mm scale with "Heaviest hour 3.2 mm/h"; the sheet's chart labelled 0 / 2.5 / 5 mm
+with the moderate line at 2.5, the two wettest hours above it, 45% under the wettest hour and 70%
+under 6 PM matching the text. **Not yet seen:** heavy rain (both lines), snow, a rain-snow mix, the
+chance-only chart, inches, dark theme, font scale 1.3.
+
