@@ -17,7 +17,7 @@ in-app donation link supports the developer if you'd like to.
 - Full-screen animated weather background (rain, snow, fog, clouds, haze, sleet, hail, thunder, freezing rain, and more — 26 conditions in all) driven entirely by real data: WMO code, cloud cover %, visibility, air quality, wind speed, and active NWS alerts. Visible in the hero and in the gaps around cards, which stay fully opaque for legibility.
 - Rain and snow are tracked and shown as genuinely distinct hazards — separate real amounts (not a single ambiguous "precipitation" figure), distinct units where they actually differ (snowfall is cm/in, not mm/in), and the AI assistant and quick-suggestion advice (umbrella, driving, hiking, etc.) all correctly distinguish "it's snowing" from "it's raining" rather than treating a generic precipitation-chance percentage as if it always meant rain
 - Official National Weather Service advisories (severe warnings, watches, air quality alerts — US locations only), no API key, shown as a compact severity-colored strip with full detail sheets
-- Optional background notifications (both off by default): severe-alert start/end notifications and an ongoing current-conditions notification, checked roughly every 30 minutes for the device's current location — in Production since versionCode 16
+- Optional background notifications (both off by default): severe-alert start/end notifications and an ongoing current-conditions notification, checked roughly every 30 minutes for the device's current location — in Production since versionCode 16. The status notification shows the current condition's icon (rain, snow, moon…), in colours matched to a light or dark notification shade
 - A tap-to-open forecast briefing in plain language: temperature, sky, precipitation, active alerts, and how tomorrow compares with today — generated on-device, no AI call
 - A round 24-hour daylight dial showing where you are in the day and the time to sunset or sunrise, with a week of sunrise, sunset and day-length times (and whether days are getting longer or shorter) one tap away
 - Today's high/low tide times for US coastal locations (NOAA CO-OPS, no API key)
@@ -75,12 +75,12 @@ app/src/main/java/com/example/weatherly/
 ├─ MainActivity.kt           # shares WeatherViewModel across Weather/Chat/Settings screens
 ├─ data/
 │  ├─ model/        # Open-Meteo models, WeatherData domain model, chat models, NWS alert + tide models
-│  ├─ remote/       # Retrofit interfaces (OpenMeteo, OpenRouter, NWS, NOAA tides) + network module
+│  ├─ remote/       # Retrofit interfaces (Open-Meteo forecast/geocoding/air quality, NWS, NOAA tides, CDC) + network module (OpenRouter is called directly, streamed)
 │  ├─ repository/   # WeatherRepository, ChatRepository (weather-aware prompts), OnDeviceChat (Gemini Nano), AlertTracker
 │  ├─ advice/       # WeatherAdvisor (local rule-based advice) and ForecastBriefing (the forecast sheet's text)
 │  └─ prefs/        # unit/place selection, optional OpenRouter key/model, forecast cache
 ├─ location/        # FusedLocationProvider wrapper
-├─ notifications/   # WorkManager background check + alert/status notifications
+├─ notifications/   # WorkManager background check + alert/status notifications (debug builds add NotificationQaActivity, an icon check for every condition)
 ├─ ui/
 │  ├─ WeatherViewModel.kt / WeatherScreen.kt   # pull-to-refresh + chat/settings entry
 │  ├─ ChatViewModel.kt / ChatScreen.kt         # AI assistant

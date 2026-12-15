@@ -12,6 +12,7 @@ import androidx.compose.ui.graphics.drawscope.CanvasDrawScope
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
+import com.example.weatherly.ui.components.GlyphColors
 import com.example.weatherly.ui.components.VividGlyphColors
 import com.example.weatherly.ui.components.drawWeather
 import com.example.weatherly.ui.components.glyphFor
@@ -28,7 +29,12 @@ import android.graphics.Canvas as AndroidCanvas
  * rather than a second, drifting icon set — this replaces the raw system emoji the widget used
  * before, which render inconsistently (and often cheaply) across OEM launchers.
  */
-fun renderGlyphBitmap(code: Int, isDay: Boolean, sizePx: Int): Bitmap {
+internal fun renderGlyphBitmap(
+    code: Int,
+    isDay: Boolean,
+    sizePx: Int,
+    colors: GlyphColors = VividGlyphColors,
+): Bitmap {
     val bitmap = Bitmap.createBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888)
     val composeCanvas = Canvas(AndroidCanvas(bitmap))
     CanvasDrawScope().draw(
@@ -41,7 +47,7 @@ fun renderGlyphBitmap(code: Int, isDay: Boolean, sizePx: Int): Bitmap {
         // VividGlyphColors, not the in-app muted palette — a deliberate widget-only choice
         // (user-requested, referencing another weather app's more saturated widget icons).
         drawWeather(
-            glyphFor(code, isDay), center, sizePx.toFloat(), VividGlyphColors,
+            glyphFor(code, isDay), center, sizePx.toFloat(), colors,
             intensity = intensityFor(code), hasHail = hasHail(code)
         )
     }

@@ -127,6 +127,16 @@ internal val VividGlyphColors = GlyphColors(
     fog = Color(0xFFCFD8DC),
 )
 
+/** [VividGlyphColors] for a light background — the status notification on a light shade
+ * (2026-12-15). The vivid set's near-white cloud and fog vanish on a light card, so those (and
+ * the pale snow blue) are darker here; sun, rain, bolt and moon stay as they are. Cloud is about
+ * 3:1 against the Pixel's light notification card. */
+internal val VividOnLightGlyphColors = VividGlyphColors.copy(
+    cloud = Color(0xFF8A9BA8),
+    snow = Color(0xFF29B6F6),
+    fog = Color(0xFF90A4AE),
+)
+
 /** Picks which of a shape's fixed drop/flake offsets to draw for a given intensity tier (1-3),
  * preserving each glyph's own existing spacing/asymmetry rather than introducing new positions —
  * 1 keeps just the middle position, 2 keeps the two outer ones, 3 (or anything else) keeps all. */

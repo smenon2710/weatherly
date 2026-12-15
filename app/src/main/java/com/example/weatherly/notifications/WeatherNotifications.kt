@@ -8,6 +8,7 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.content.res.Configuration
 import android.net.Uri
 import android.os.Build
 import android.os.PowerManager
@@ -20,6 +21,9 @@ import com.example.weatherly.R
 import com.example.weatherly.data.model.TrackedAlert
 import com.example.weatherly.data.model.WeatherAlert
 import com.example.weatherly.data.model.WeatherData
+import com.example.weatherly.ui.components.VividGlyphColors
+import com.example.weatherly.ui.components.VividOnLightGlyphColors
+import com.example.weatherly.widget.renderGlyphBitmap
 
 /**
  * Whether the OS currently exempts this app from Doze/App Standby battery restrictions. Not
@@ -146,6 +150,10 @@ object WeatherNotifier {
             .setContentTitle(text.title)
             .setContentText(text.collapsed)
             .setStyle(NotificationCompat.BigTextStyle().bigText(text.lines.joinToString("\n")))
+            // The condition's own glyph (rain, snow, moon…) beside the text, drawn by the same
+            // code as the app and widget icons. Android doesn't let an app colour a normal
+            // notification's background, so this is how the condition shows at a glance.
+            .setLargeIcon(conditionIcon(context, data.currentIcon, data.isDay))
         // The header's time is when the forecast was fetched ("Updated 3:40 PM" in effect), not
         // when the notification was last re-posted.
         if (data.fetchedAt > 0L) builder.setWhen(data.fetchedAt).setShowWhen(true)
@@ -170,6 +178,25 @@ object WeatherNotifier {
     fun isWeatherStatusShowing(context: Context): Boolean =
         context.getSystemService(android.app.NotificationManager::class.java)
             ?.activeNotifications?.any { it.id == WEATHER_STATUS_NOTIFICATION_ID } == true
+
+    /** The status notification's large icon, in colours for the shade's current theme: the
+     * widget's near-white cloud vanishes on a light shade. Drawn when posted, so a theme switch
+     * shows from the next update (within 30 minutes). `internal` so the debug
+     * NotificationQaActivity checks exactly what the notification shows. */
+    internal fun conditionIcon(
+        context: Context,
+        code: Int,
+        isDay: Boolean,
+        darkShade: Boolean = isDarkTheme(context),
+    ) = renderGlyphBitmap(
+        code, isDay,
+        context.resources.getDimensionPixelSize(android.R.dimen.notification_large_icon_width),
+        if (darkShade) VividGlyphColors else VividOnLightGlyphColors,
+    )
+
+    private fun isDarkTheme(context: Context): Boolean =
+        context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK ==
+            Configuration.UI_MODE_NIGHT_YES
 
     private fun hasPermission(context: Context): Boolean {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return true

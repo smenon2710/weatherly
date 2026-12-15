@@ -12,6 +12,11 @@
             android:name=".spike.NanoSpikeActivity"
             android:exported="true"
             android:theme="@style/Theme.Weatherly" />
+        <!-- Debug-only check of the status notification's condition icon. Never in release. -->
+        <activity
+            android:name=".notifications.NotificationQaActivity"
+            android:exported="true"
+            android:theme="@style/Theme.Weatherly" />
     </application>
 
 </manifest>
