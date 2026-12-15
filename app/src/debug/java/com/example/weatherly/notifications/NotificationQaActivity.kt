@@ -42,9 +42,12 @@ class NotificationQaActivity : Activity() {
         if (intent.getBooleanExtra("post", false)) post()
 
         val sheet = drawSheet()
-        File(getExternalFilesDir("notification_qa"), "icons.png").outputStream().use {
-            sheet.compress(Bitmap.CompressFormat.PNG, 100, it)
-        }
+        // Off the main thread: lint's ThreadConstraint check fails the build on main-thread file I/O.
+        Thread {
+            File(getExternalFilesDir("notification_qa"), "icons.png").outputStream().use {
+                sheet.compress(Bitmap.CompressFormat.PNG, 100, it)
+            }
+        }.start()
         setContentView(ScrollView(this).apply {
             addView(ImageView(this@NotificationQaActivity).apply {
                 setImageBitmap(sheet); adjustViewBounds = true
