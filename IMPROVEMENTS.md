@@ -24,7 +24,7 @@ Smaller issues found (D1) were fixed the same day:
 - **Humidity 94% vs. the chart's "Now 85 %":** the chart's first value was the hour slot and the big number Open-Meteo's 15-minute current reading. The chart's Now is now the current reading, as in the hourly strip (R8). `MetricBarChart` also writes "85%", not "85 %".
 - **"94% · Dry air"** on cold days: the dew-point word is "Dry air" only under 60% relative humidity; above that it is "Not muggy", and the sheet says "the air isn't muggy".
 - **"0.0 mi" visibility** (Open-Meteo reports 0 m inside cloud): `PoorVisibility.distanceText` gives "under 0.1 mi" / "under 50 m", and the sentence reads "Visibility is under 0.1 mi in rain."
-Tests: `PoorVisibilityTest`; the rest are layout and wording. Not yet seen on the phone (it was locked). Not seen: the Fog cause, the chance-only chart, the notification's UV/AQI/alert lines, C1's two chat paths, R1b and R5.
+Tests: `PoorVisibilityTest`; the rest are layout and wording. Seen on the Pixel the same night (font scale 1.3, JetBrains Mono): Juneau's chance labels "96%  89%" now apart; Miami's 0.1 in line labelled; Franklin Township's Humidity sheet "92%" over "Now 92%"; Chicago "96% · Not muggy" and "the air isn't muggy". The "under 0.1 mi" text wasn't seen — Mount Washington read 0.1 mi by then — and is covered by `PoorVisibilityTest`. Not seen: the Fog cause, the chance-only chart, the notification's UV/AQI/alert lines, C1's two chat paths, R1b and R5.
 
 ## Status
 
