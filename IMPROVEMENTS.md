@@ -2579,3 +2579,21 @@ chart — the user didn't like it.
 Tuesday opened the sheet ("TUESDAY, DEC 15", 19° / 11°, the sentence, the umbrella tip, the hourly
 strip, details with 21.7 mm); Back closed it with the 7-day card still in place. **Not yet seen:**
 light theme, a snow day's sentence, font scale 1.3.
+
+## Completed — Rounder Cards and Sheets (2026-12-14, for versionCode 20)
+
+**Request.** Make the cards more rounded and consistent. A first try at rounding the chart bars
+(capsules) was not what was meant and was reverted; the user meant the cards themselves.
+
+**Trial.** 30dp corners (from 22dp) on the 7-day card only, beside the 22dp Next 24 hours card; the
+user approved it on the Pixel.
+
+**Change.** `CardCorner = 30.dp` is `GlassCard`'s default, so every card on the main screen and in
+Settings uses it; the three cards that passed `corner = 22.dp` (pressure trend, arc gauges, illness
+activity) no longer pass a corner. The detail sheets and the locations sheet take
+`shape = SheetShape` (30dp top corners; Material's sheet default is 28dp). Small containers inside
+cards and sheets (tips, alert strips, the alert's Starts/Ends box, Settings option pills) keep their
+own smaller radii.
+
+**Checked.** Unit tests: 213 pass; the debug build was installed on the Pixel 9 Pro but not looked
+at after the change (the phone was in use) — the 30dp trial card itself was seen and approved.

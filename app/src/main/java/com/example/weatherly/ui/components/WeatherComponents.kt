@@ -342,12 +342,19 @@ private fun alertColors(severity: AlertSeverity): Pair<Color, Color> {
     }
 }
 
+/** Corner radius of every card (2026-12-14: 30dp, up from 22dp — user-chosen after a trial on the
+ * 7-day card). Use [GlassCard]'s default rather than passing a corner. */
+val CardCorner = 30.dp
+
+/** Top corners of the bottom sheets (detail sheets, locations), matching the cards. */
+val SheetShape = RoundedCornerShape(topStart = CardCorner, topEnd = CardCorner)
+
 @Composable
 fun GlassCard(
     modifier: Modifier = Modifier,
     onClick: (() -> Unit)? = null,
     fill: Color = Color.Unspecified,
-    corner: Dp = 22.dp,
+    corner: Dp = CardCorner,
     content: @Composable () -> Unit
 ) {
     val isDark = LocalIsDarkTheme.current
@@ -1155,7 +1162,7 @@ fun ArcGaugeTile(data: MetricTileData, onClick: () -> Unit, modifier: Modifier =
     val trackColor = TextSecondary.copy(alpha = 0.15f)
     val textColor = TextPrimary
     val textSecColor = TextSecondary
-    GlassCard(modifier = modifier, onClick = onClick, corner = 22.dp) {
+    GlassCard(modifier = modifier, onClick = onClick) {
         Column(
             modifier = Modifier.fillMaxWidth().fillMaxHeight(),
             horizontalAlignment = Alignment.CenterHorizontally,
@@ -1220,7 +1227,7 @@ fun PressureTrendTile(data: MetricTileData, trend: PressureTrend, onClick: () ->
         trend.direction < 0 -> Icons.AutoMirrored.Filled.TrendingDown
         else -> Icons.AutoMirrored.Filled.TrendingFlat
     }
-    GlassCard(modifier = modifier, onClick = onClick, corner = 22.dp) {
+    GlassCard(modifier = modifier, onClick = onClick) {
         Column(
             modifier = Modifier.fillMaxWidth().fillMaxHeight(),
             horizontalAlignment = Alignment.CenterHorizontally,
@@ -1496,7 +1503,7 @@ fun MoonTile(data: MetricTileData, onClick: () -> Unit, modifier: Modifier = Mod
 
     if (compact) {
         // Half-width version, beside Visibility: the moon above its name, illumination and next event.
-        GlassCard(modifier = modifier, onClick = onClick, corner = 22.dp) {
+        GlassCard(modifier = modifier, onClick = onClick) {
             Column(modifier = Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
                 SectionLabel(data.icon, data.label, data.accent)
                 Spacer(Modifier.height(10.dp))

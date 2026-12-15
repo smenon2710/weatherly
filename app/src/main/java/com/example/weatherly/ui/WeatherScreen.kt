@@ -91,6 +91,7 @@ import com.example.weatherly.notifications.isIgnoringBatteryOptimizations
 import com.example.weatherly.ui.components.AlertBannerList
 import com.example.weatherly.ui.components.AlertsUncheckedNote
 import com.example.weatherly.ui.components.ResolvedAlertCard
+import com.example.weatherly.ui.components.SheetShape
 import com.example.weatherly.ui.components.AppBackground
 import com.example.weatherly.ui.components.AttributionFooter
 import com.example.weatherly.ui.components.CurrentHeader
@@ -315,7 +316,8 @@ fun WeatherScreen(
                 showLocations = false
                 viewModel.clearSearch()
             },
-            containerColor = MaterialTheme.colorScheme.surface
+            containerColor = MaterialTheme.colorScheme.surface,
+            shape = SheetShape
         ) {
             LocationsSheet(
                 selected = selected,
@@ -753,7 +755,8 @@ private fun WeatherContentBody(
         ModalBottomSheet(
             onDismissRequest = { onSheetChange(null) },
             sheetState = detailSheetState,
-            containerColor = MaterialTheme.colorScheme.surface
+            containerColor = MaterialTheme.colorScheme.surface,
+            shape = SheetShape
         ) {
             DetailSheetContent(current, onAlertSelected = { onSheetChange(DetailSheet.Alert(it)) })
         }
