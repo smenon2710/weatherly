@@ -1,8 +1,5 @@
 package com.example.weatherly.ui.components
 
-import androidx.compose.animation.AnimatedVisibilityScope
-import androidx.compose.animation.ExperimentalSharedTransitionApi
-import androidx.compose.animation.SharedTransitionScope
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -750,7 +747,7 @@ private fun tipIcon(tone: TipTone): ImageVector = when (tone) {
 
 /** One hour's glyph/temp/precip column — shared by `HourlyCard` (the main screen's "next 24
  * hours" strip) and `DayHourlyStrip` (a specific day's own full-day breakdown, in
- * `DayDetailBody`), so both render identical `HourEntry` values identically, not just compute
+ * the day sheet), so both render identical `HourEntry` values identically, not just compute
  * them identically. */
 @Composable
 private fun HourColumn(h: HourEntry) {
@@ -783,7 +780,7 @@ private fun HourColumn(h: HourEntry) {
 }
 
 /**
- * A specific day's own full 00:00-23:00 hourly breakdown — shown in `DayDetailBody`. Distinct
+ * A specific day's own full 00:00-23:00 hourly breakdown — shown in the day sheet. Distinct
  * from `HourlyCard` (the main screen's "next 24 hours from now" strip) but built from `HourEntry`
  * values computed by the exact same `WeatherRepository.hourEntryAt()` function, so any hour that
  * appears in both (e.g. this evening's hours, for Today's own entry) always reads identically in
@@ -793,13 +790,10 @@ private fun HourColumn(h: HourEntry) {
 fun DayHourlyStrip(hours: List<HourEntry>, modifier: Modifier = Modifier) {
     if (hours.size < 2) return
     Column(modifier) {
-        SectionLabel(Icons.Filled.Schedule, "Hourly", Amber)
-        Spacer(Modifier.height(12.dp))
         val listState = rememberLazyListState()
         // Wrapped in its own Box (mirroring HourlyCard's) for the same right/left scroll-fade
-        // affordance — this strip can genuinely run to 24 items, longer than the main screen's.
-        // Fades into AppBackground specifically, not colorScheme.surface — this strip sits
-        // directly on ExpandedDayDetail's flat page background, not inside a GlassCard.
+        // affordance — this strip can run to 24 items. Fades into the sheet's surface colour.
+        val fade = MaterialTheme.colorScheme.surface
         Box(modifier = Modifier.fillMaxWidth()) {
             LazyRow(state = listState, horizontalArrangement = Arrangement.spacedBy(20.dp)) {
                 items(hours) { h -> HourColumn(h) }
@@ -809,7 +803,7 @@ fun DayHourlyStrip(hours: List<HourEntry>, modifier: Modifier = Modifier) {
                     .align(Alignment.CenterEnd)
                     .width(28.dp)
                     .fillMaxHeight()
-                    .background(Brush.horizontalGradient(listOf(Color.Transparent, AppBackground)))
+                    .background(Brush.horizontalGradient(listOf(Color.Transparent, fade)))
             )
             if (listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 0) {
                 Box(
@@ -817,7 +811,7 @@ fun DayHourlyStrip(hours: List<HourEntry>, modifier: Modifier = Modifier) {
                         .align(Alignment.CenterStart)
                         .width(20.dp)
                         .fillMaxHeight()
-                        .background(Brush.horizontalGradient(listOf(AppBackground, Color.Transparent)))
+                        .background(Brush.horizontalGradient(listOf(fade, Color.Transparent)))
                 )
             }
         }
@@ -1030,12 +1024,11 @@ private fun BandScale(title: String, value: Float, edges: List<Float>, edgeLabel
     }
 }
 
-@OptIn(ExperimentalSharedTransitionApi::class)
+/** The 7-day forecast. Tapping a day opens its detail sheet ([daySheet]), like every other card. */
 @Composable
-fun SharedTransitionScope.DailyCard(
+fun DailyCard(
     data: WeatherData,
     onDayClick: (DayEntry) -> Unit,
-    animatedVisibilityScope: AnimatedVisibilityScope,
     modifier: Modifier = Modifier
 ) {
     // From the temperature unit, not windUnit: °C with mph (UnitSystem.HYBRID) is metric here.
@@ -1046,21 +1039,8 @@ fun SharedTransitionScope.DailyCard(
             Spacer(Modifier.height(8.dp))
             data.daily.forEachIndexed { index, day ->
                 Row(
-                    // Tagged with the day's own label as the shared-element key — unique within
-                    // one 7-day fetch (Today/Sat/Sun/.../Thu never repeat) — so tapping this row
-                    // grows it into ExpandedDayDetail's matching container instead of a sheet
-                    // sliding up. See WeatherScreen.kt's WeatherContent for the other end of this.
                     modifier = Modifier
                         .fillMaxWidth()
-                        .sharedBounds(
-                            rememberSharedContentState(key = "day-${day.dayLabel}"),
-                            animatedVisibilityScope = animatedVisibilityScope,
-                            // Matches ExpandedDayDetail's resizeMode — this row's compact layout
-                            // and the destination's full-screen layout share no structure, so
-                            // ScaleToBounds (scale + crossfade each end's own rendering) looks
-                            // far cleaner than the default remeasure-at-every-size behavior.
-                            resizeMode = SharedTransitionScope.ResizeMode.scaleToBounds()
-                        )
                         .clip(RoundedCornerShape(10.dp))
                         .clickable { onDayClick(day) }
                         .padding(vertical = 8.dp),
@@ -1660,6 +1640,14 @@ sealed interface DetailSheet {
         // "Precipitation" sheet only (V2): when it starts and how much; the chart's bars, scale,
         // dashed lines and hourly chances.
         val precipOutlook: PrecipOutlook.Outlook? = null,
+    ) : DetailSheet
+
+    /** One day of the 7-day forecast, opened from [DailyCard] ([daySheet]). */
+    data class Day(
+        val day: DayEntry,
+        val windUnit: String,
+        val precipUnit: String,
+        val snowUnit: String,
     ) : DetailSheet
 
     data class Alert(val alert: WeatherAlert) : DetailSheet
@@ -2912,28 +2900,31 @@ private fun TideDetailContent(sheet: DetailSheet.Metric) {
     )
 }
 
+/** The detail sheet for [day] — opened from [DailyCard]. */
+fun daySheet(d: WeatherData, day: DayEntry): DetailSheet.Day =
+    DetailSheet.Day(day, d.windUnit, d.precipUnit, d.snowUnit)
+
 /**
- * A single day's full detail content — date, glyph + phrase + H/L, day-outlook tips, then the raw
- * `DetailRow`s. Extracted so it can be reused by both the day-row's shared-element expansion
- * (`WeatherScreen.kt`'s `ExpandedDayDetail`, the current entry point) and, historically, the
- * `DetailSheet.Day` bottom-sheet path it replaced — kept as a standalone composable rather than
- * inlined into either caller so a future second entry point doesn't need to duplicate it again.
+ * One day of the 7-day forecast, laid out like every other detail sheet (2026-12-14): the section
+ * label (the date), the large value (high and low, with the day's glyph), a sentence, then the
+ * day's tips, its hour-by-hour strip and its readings. Until then a day grew into a full-screen
+ * page with its own back arrow, unlike any other card.
  */
 @Composable
-fun DayDetailBody(day: DayEntry, windUnit: String, precipUnit: String, snowUnit: String) {
-    Text(day.fullDateLabel, color = TextPrimary, fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
-    Spacer(Modifier.height(12.dp))
+private fun DayDetailContent(sheet: DetailSheet.Day) {
+    val day = sheet.day
+    val textSec = TextSecondary
+    SectionLabel(Icons.Filled.CalendarMonth, day.fullDateLabel, Green)
+    Spacer(Modifier.height(14.dp))
     Row(verticalAlignment = Alignment.CenterVertically) {
         WeatherGlyph(code = day.icon, isDay = true, size = 44.dp)
         Spacer(Modifier.width(14.dp))
-        Column {
-            Text(day.phrase ?: "", color = TextPrimary, fontSize = 18.sp)
-            Text("H:${day.highC}°   L:${day.lowC}°", color = TextSecondary, fontSize = 16.sp)
-        }
+        Text("${day.highC}°", color = Green, fontSize = 40.sp, fontWeight = FontWeight.Bold)
+        Text("  /  ${day.lowC}°", color = textSec, fontSize = 24.sp, fontWeight = FontWeight.Medium)
     }
-    // Practical "how to plan around this day" advice — conclusion first, before the raw numbers
-    // below. Same TipBanner visual language as the hero's tip (editorial left-accent-bar style,
-    // not a full card), reused rather than a new treatment.
+    Spacer(Modifier.height(14.dp))
+    Text(daySentence(day, sheet.precipUnit, sheet.snowUnit), color = textSec, fontSize = 15.sp, lineHeight = 22.sp)
+    // Practical "how to plan around this day" advice — conclusion first, before the numbers.
     if (day.tips.isNotEmpty()) {
         Spacer(Modifier.height(16.dp))
         Column {
@@ -2943,24 +2934,51 @@ fun DayDetailBody(day: DayEntry, windUnit: String, precipUnit: String, snowUnit:
             }
         }
     }
-    // This day's own hour-by-hour breakdown — real Open-Meteo data that was already being
-    // fetched (all 7 days' worth) but discarded past the main screen's first 24 hours. Placed
-    // before the summary DetailRows, since "what does the day actually look like hour to hour"
-    // is the more useful lead than the aggregate numbers below it.
+    // This day's own hours, from the same HourEntry values as the main screen's strip.
     if (day.dayHourly.size >= 2) {
-        Spacer(Modifier.height(20.dp))
+        Spacer(Modifier.height(22.dp))
+        SheetSectionTitle("Hour by hour")
+        Spacer(Modifier.height(10.dp))
         DayHourlyStrip(day.dayHourly)
     }
-    Spacer(Modifier.height(18.dp))
+    Spacer(Modifier.height(22.dp))
+    SheetSectionTitle("Details")
+    Spacer(Modifier.height(4.dp))
     DetailRow("Sunrise", day.sunrise ?: "--")
     DetailRow("Sunset", day.sunset ?: "--")
     DetailRow("Max UV index", day.uvMax?.toString() ?: "--")
     DetailRow("Chance of ${precipWord(day.snowfallSum)}", day.precipProbMax?.let { "$it%" } ?: "--")
-    DetailRow("Precipitation", day.precipSumMm?.let { "$it $precipUnit" } ?: "0 $precipUnit")
+    DetailRow("Precipitation", dayAmount(day.precipSumMm ?: 0.0, sheet.precipUnit))
     // snowUnit, not precipUnit: metric snowfall is in cm while precipitation is in mm.
-    day.snowfallSum?.takeIf { it > 0.0 }?.let { DetailRow("Snowfall", "$it $snowUnit") }
-    DetailRow("Max wind", day.windMaxKmh?.let { "$it $windUnit" } ?: "--")
+    day.snowfallSum?.takeIf { it > 0.0 }?.let { DetailRow("Snowfall", dayAmount(it, sheet.snowUnit)) }
+    DetailRow("Max wind", day.windMaxKmh?.let { "$it ${sheet.windUnit}" } ?: "--")
 }
+
+/** A heading inside a detail sheet ("EXPECTED AMOUNT BY HOUR"): 11sp uppercase, secondary. */
+@Composable
+private fun SheetSectionTitle(text: String) {
+    Text(text.uppercase(), color = TextSecondary, fontSize = 11.sp,
+        fontWeight = FontWeight.SemiBold, letterSpacing = 0.8.sp)
+}
+
+/** "21.7 mm", "0.85 in" — one decimal, two for inches, like the precipitation card. */
+private fun dayAmount(v: Double, unit: String): String =
+    String.format(java.util.Locale.US, if (unit == "in") "%.2f %s" else "%.1f %s", v, unit)
+
+/** The day sheet's sentence: the condition, then the chance and amount of rain or snow. */
+private fun daySentence(day: DayEntry, precipUnit: String, snowUnit: String): String = buildString {
+    append(day.phrase?.trimEnd('.')?.let { "$it." } ?: "")
+    val chance = day.precipProbMax
+    val snow = day.snowfallSum?.takeIf { it > 0.0 }
+    val rain = day.precipSumMm?.takeIf { it > 0.0 }
+    when {
+        // precipSumMm includes snow's water, so a snow day names the snow and not the total.
+        snow != null -> append(" About ${dayAmount(snow, snowUnit)} of snow" + (chance?.let { ", $it% chance." } ?: "."))
+        rain != null -> append(" About ${dayAmount(rain, precipUnit)} of rain" + (chance?.let { ", $it% chance." } ?: "."))
+        chance != null && chance >= 40 -> append(" $chance% chance of rain or snow.")
+        chance != null -> append(" Mostly dry, $chance% chance of rain or snow.")
+    }
+}.trim()
 
 @Composable
 fun DetailSheetContent(sheet: DetailSheet, onAlertSelected: (WeatherAlert) -> Unit = {}) {
@@ -2992,6 +3010,7 @@ fun DetailSheetContent(sheet: DetailSheet, onAlertSelected: (WeatherAlert) -> Un
                 ILLNESS_TITLE   -> IllnessDetailContent(sheet)
                 else            -> DefaultMetricContent(sheet)
             }
+            is DetailSheet.Day -> DayDetailContent(sheet)
             is DetailSheet.Alert -> AlertDetailContent(sheet.alert)
             // A tappable summary list, not every alert's full write-up stacked at full height —
             // that older approach buried whichever alert was 2nd or 3rd under the others' full

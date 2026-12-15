@@ -3,21 +3,12 @@ package com.example.weatherly.ui
 import android.Manifest
 import android.content.pm.PackageManager
 import android.os.Build
-import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
-import androidx.compose.animation.AnimatedVisibilityScope
-import androidx.compose.animation.EnterTransition
-import androidx.compose.animation.ExitTransition
-import androidx.compose.animation.ExperimentalSharedTransitionApi
-import androidx.compose.animation.SharedTransitionLayout
-import androidx.compose.animation.SharedTransitionScope
-import androidx.compose.animation.togetherWith
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -90,7 +81,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.weatherly.data.advice.ForecastBriefing
 import com.example.weatherly.data.advice.PrecipOutlook
-import com.example.weatherly.data.model.DayEntry
 import com.example.weatherly.data.model.SavedPlace
 import com.example.weatherly.data.model.TrackedAlert
 import com.example.weatherly.data.model.WeatherData
@@ -104,7 +94,7 @@ import com.example.weatherly.ui.components.ResolvedAlertCard
 import com.example.weatherly.ui.components.AppBackground
 import com.example.weatherly.ui.components.AttributionFooter
 import com.example.weatherly.ui.components.CurrentHeader
-import com.example.weatherly.ui.components.DayDetailBody
+import com.example.weatherly.ui.components.daySheet
 import com.example.weatherly.ui.components.Cyan
 import com.example.weatherly.ui.components.DailyCard
 import com.example.weatherly.ui.components.DetailSheet
@@ -472,7 +462,7 @@ private fun PlaceRow(
 }
 
 /** Stateless content — used by the screen and by @Preview. */
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalSharedTransitionApi::class)
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun WeatherContent(
     data: WeatherData,
@@ -486,11 +476,6 @@ fun WeatherContent(
     onDismissResolved: (String) -> Unit = {}
 ) {
     var sheet by remember { mutableStateOf<DetailSheet?>(null) }
-    // Tapping a day in the 7-day forecast expands that row into a full detail view via a shared-
-    // element transition, instead of opening DetailSheet.Day as a ModalBottomSheet the way every
-    // other detail view still does — see DailyCard/ExpandedDayDetail below.
-    var expandedDay by remember { mutableStateOf<DayEntry?>(null) }
-    BackHandler(enabled = expandedDay != null) { expandedDay = null }
 
     // Hero text sits directly on WeatherBackground's animated scene with no card/scrim behind it,
     // so its color has to be calibrated against that scene rather than the fixed app-wide
@@ -501,53 +486,20 @@ fun WeatherContent(
     }
     val (heroPrimary, heroSecondary) = heroTextColors(heroIsDark)
 
-    SharedTransitionLayout(modifier = Modifier.fillMaxSize()) {
-        AnimatedContent(
-            targetState = expandedDay,
-            label = "dayDetailTransition",
-            // AnimatedContent's default behavior cross-fades the ENTIRE outgoing screen with the
-            // ENTIRE incoming screen — visible as both screens' text blended/overlapping mid-
-            // transition (confirmed as a real on-device issue, not a screenshot-timing artifact
-            // as first assumed). Disabling both here means the only thing that visibly animates
-            // is the shared-bounds element itself (the tapped row growing into the detail
-            // header); everything else in each screen appears/disappears immediately rather than
-            // fading through the other screen.
-            transitionSpec = { EnterTransition.None togetherWith ExitTransition.None },
-            modifier = Modifier.fillMaxSize()
-        ) { day ->
-            if (day == null) {
-                with(this@SharedTransitionLayout) {
-                    WeatherContentBody(
-                        data = data, cachedAt = cachedAt, isRefreshing = isRefreshing,
-                        onRefresh = onRefresh, resolvedAlerts = resolvedAlerts,
-                        onDismissResolved = onDismissResolved,
-                        onOpenLocations = onOpenLocations, onOpenChat = onOpenChat,
-                        onOpenSettings = onOpenSettings,
-                        heroPrimary = heroPrimary, heroSecondary = heroSecondary,
-                        sheet = sheet, onSheetChange = { sheet = it },
-                        onDayClick = { expandedDay = it },
-                        animatedVisibilityScope = this@AnimatedContent
-                    )
-                }
-            } else {
-                with(this@SharedTransitionLayout) {
-                    ExpandedDayDetail(
-                        day = day,
-                        windUnit = data.windUnit,
-                        precipUnit = data.precipUnit,
-                        snowUnit = data.snowUnit,
-                        animatedVisibilityScope = this@AnimatedContent,
-                        onBack = { expandedDay = null }
-                    )
-                }
-            }
-        }
-    }
+    WeatherContentBody(
+        data = data, cachedAt = cachedAt, isRefreshing = isRefreshing,
+        onRefresh = onRefresh, resolvedAlerts = resolvedAlerts,
+        onDismissResolved = onDismissResolved,
+        onOpenLocations = onOpenLocations, onOpenChat = onOpenChat,
+        onOpenSettings = onOpenSettings,
+        heroPrimary = heroPrimary, heroSecondary = heroSecondary,
+        sheet = sheet, onSheetChange = { sheet = it }
+    )
 }
 
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalSharedTransitionApi::class)
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun SharedTransitionScope.WeatherContentBody(
+private fun WeatherContentBody(
     data: WeatherData,
     cachedAt: Long?,
     isRefreshing: Boolean,
@@ -561,8 +513,6 @@ private fun SharedTransitionScope.WeatherContentBody(
     heroSecondary: Color,
     sheet: DetailSheet?,
     onSheetChange: (DetailSheet?) -> Unit,
-    onDayClick: (DayEntry) -> Unit,
-    animatedVisibilityScope: AnimatedVisibilityScope
 ) {
     Box(modifier = Modifier.fillMaxSize()) {
         // Full-screen animated scene (rain/snow/fog/clouds/etc., condition + time-of-day driven) —
@@ -722,11 +672,9 @@ private fun SharedTransitionScope.WeatherContentBody(
                     Spacer(Modifier.height(12.dp))
                     HourlyCard(data)
                     Spacer(Modifier.height(12.dp))
-                    DailyCard(
-                        data,
-                        onDayClick = onDayClick,
-                        animatedVisibilityScope = animatedVisibilityScope
-                    )
+                    // Each day opens a detail sheet, like every other card (2026-12-14; it used to
+                    // grow into a full-screen page of its own).
+                    DailyCard(data, onDayClick = { onSheetChange(daySheet(data, it)) })
                     // Only when rain or snow is falling or likely in the next 24 hours (V2).
                     PrecipOutlook.of(data)?.let { outlook ->
                         Spacer(Modifier.height(12.dp))
@@ -809,50 +757,6 @@ private fun SharedTransitionScope.WeatherContentBody(
         ) {
             DetailSheetContent(current, onAlertSelected = { onSheetChange(DetailSheet.Alert(it)) })
         }
-    }
-}
-
-/**
- * The shared-element destination for tapping a day in the 7-day forecast — grows from that row
- * (see DailyCard's matching `Modifier.sharedBounds` with the same "day-${day.dayLabel}" key)
- * into this full-screen view rather than a sheet sliding up. Content itself is `DayDetailBody`,
- * the same body `DetailSheet.Day`'s bottom sheet used to render before this feature replaced it.
- */
-@OptIn(ExperimentalSharedTransitionApi::class)
-@Composable
-private fun SharedTransitionScope.ExpandedDayDetail(
-    day: DayEntry,
-    windUnit: String,
-    precipUnit: String,
-    snowUnit: String,
-    animatedVisibilityScope: AnimatedVisibilityScope,
-    onBack: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    Column(
-        modifier = modifier
-            .fillMaxSize()
-            .sharedBounds(
-                rememberSharedContentState(key = "day-${day.dayLabel}"),
-                animatedVisibilityScope = animatedVisibilityScope,
-                // The row's compact Row layout and this full-screen Column have nothing in
-                // common structurally, so the default ResizeMode (RemeasureToBounds) — which
-                // relays out the child at every intermediate size during the animation — looks
-                // janky. ScaleToBounds renders each end's own layout once and scales/crossfades
-                // between them, which suits structurally-different content like this.
-                resizeMode = SharedTransitionScope.ResizeMode.scaleToBounds()
-            )
-            .background(AppBackground)
-            .statusBarsPadding()
-            .verticalScroll(rememberScrollState())
-            .padding(horizontal = 24.dp)
-    ) {
-        IconButton(onClick = onBack, modifier = Modifier.padding(top = 8.dp)) {
-            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = TextPrimary)
-        }
-        Spacer(Modifier.height(8.dp))
-        DayDetailBody(day, windUnit, precipUnit, snowUnit)
-        Spacer(Modifier.height(28.dp))
     }
 }
 

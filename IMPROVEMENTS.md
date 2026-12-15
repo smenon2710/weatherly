@@ -2551,3 +2551,31 @@ with the moderate line at 2.5, the two wettest hours above it, 45% under the wet
 under 6 PM matching the text. **Not yet seen:** heavy rain (both lines), snow, a rain-snow mix, the
 chance-only chart, inches, dark theme, font scale 1.3.
 
+
+## Completed — 7-Day Forecast Opens a Detail Sheet Like Every Other Card (2026-12-14, for versionCode 20)
+
+**Problem (user report).** Tapping a day in the 7-day forecast behaved unlike any other card: the row
+grew into a full-screen page (a shared-element transition, 2026-09-04) with its own back arrow and a
+different layout, while every other card opens a bottom sheet.
+
+**Change.**
+- `DetailSheet.Day` (back, as a sheet again) and `daySheet(data, day)`; `DailyCard`'s rows call
+  `onSheetChange(daySheet(...))`, so a day opens and closes (swipe, tap outside, Back) like the rest.
+- `DayDetailContent` uses the other sheets' layout: `SectionLabel` with the date, the large value
+  (glyph, high in the accent, "/ low"), a sentence ("Heavy rain. About 21.7 mm of rain, 70% chance."),
+  the day's tips, "HOUR BY HOUR" (`DayHourlyStrip`, now fading into the sheet's surface) and
+  "DETAILS". Section titles use a new `SheetSectionTitle()`.
+- Amounts are rounded to one decimal (two for inches): the Precipitation row used to show the raw
+  "21.65 mm". The sentence says "of rain" when there's no snow, and names the snow on a snow day
+  (the daily precipitation total includes snow's water).
+- Removed: `ExpandedDayDetail`, the `SharedTransitionLayout`/`AnimatedContent` wrapper in
+  `WeatherContent`, `DailyCard`'s `sharedBounds` and the `SharedTransitionScope` receiver,
+  `DayDetailBody`.
+
+Also reverted the same day, unshipped: a trial of fully rounded (capsule) bars in the precipitation
+chart — the user didn't like it.
+
+**Checked.** Unit tests: 213 pass. On the Pixel 9 Pro (debug build, 2026-12-14, dark theme): tapping
+Tuesday opened the sheet ("TUESDAY, DEC 15", 19° / 11°, the sentence, the umbrella tip, the hourly
+strip, details with 21.7 mm); Back closed it with the 7-day card still in place. **Not yet seen:**
+light theme, a snow day's sentence, font scale 1.3.
