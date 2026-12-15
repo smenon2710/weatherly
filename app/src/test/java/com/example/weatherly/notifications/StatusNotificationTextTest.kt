@@ -92,4 +92,9 @@ class StatusNotificationTextTest {
             chances = listOf(0, 10, 50, 70, 10, 0), rain = listOf(0.0, 0.0, 0.4, 1.0, 0.0, 0.0)))
         assertEquals("Rain from about 2 PM, heaviest around 3 PM.", t.collapsed)
     }
+
+    @Test fun `very strong gusts don't repeat the word gusts`() {
+        val t = StatusNotificationText.build(weather(gusts = listOf(20, 46, 30, 20, 10, 10), windUnit = "mph"))
+        assertTrue(t.lines.toString(), "Very windy: gusts up to 46 mph" in t.lines)
+    }
 }

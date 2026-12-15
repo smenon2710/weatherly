@@ -843,34 +843,6 @@ class WeatherRepository(private val context: Context) {
     // ("Rain likely today" shown while looking at Wednesday's forecast on a Monday). Kept fully
     // independent — including its own threshold constants — so a future change to one wording set
     // can't silently ship a mismatched change to the other.
-    private fun buildDayOutlookTips(
-        code: Int, high: Int, low: Int, pop: Int?, windMax: Int?, units: UnitSystem
-    ): List<WeatherTip> = buildList {
-        val isSnow = code in 71..77 || code in 85..86
-        val isRain = code in 51..67 || code in 80..82 || code in 95..99
-        // A second, more severe heat tier than buildTips()'s single "hot" threshold — genuine
-        // excess-heat/heatwave territory (roughly NWS Excessive Heat Warning range), warranting
-        // "stay indoors" rather than just "carry water", per user request to distinguish the two.
-        val veryHot = if (!units.isCelsius) high >= 100 else high >= 38
-        val hot = if (!units.isCelsius) high >= 86 else high >= 30
-        val cold = if (!units.isCelsius) (low <= 32 || high <= 41) else (low <= 0 || high <= 5)
-        val windy = if (units.isMph) (windMax ?: 0) >= 25 else (windMax ?: 0) >= 40
-        val mild = if (!units.isCelsius) high in 61..82 else high in 16..28
-
-        when {
-            isSnow -> add(WeatherTip("❄️", "Snow expected — plan for slippery, slow-going conditions if you're headed out.", TipTone.SNOW))
-            isRain || (pop ?: 0) >= 50 ->
-                add(WeatherTip("🌂", "Rain likely — pack an umbrella or raincoat if you'll be outdoors.", TipTone.RAIN))
-        }
-        when {
-            veryHot -> add(WeatherTip("🥵", "Dangerous heat expected — stay indoors during peak hours, stay hydrated, and check on vulnerable neighbors.", TipTone.HOT))
-            hot -> add(WeatherTip("💧", "Hot conditions — stay hydrated, carry water, and take breaks in the shade.", TipTone.HOT))
-            cold -> add(WeatherTip("🧥", "Cold conditions — dress warmly in layers.", TipTone.COLD))
-        }
-        if (windy) add(WeatherTip("💨", "Windy conditions — secure loose outdoor items.", TipTone.WIND))
-        if (isEmpty() && code in 0..2 && mild) add(WeatherTip("😎", "Good conditions for outdoor plans.", TipTone.NICE))
-        if (isEmpty()) add(WeatherTip("🌤️", "No major weather concerns for this day.", TipTone.NEUTRAL))
-    }.take(2)
 
     private suspend fun reverseGeocode(lat: Double, lon: Double): String {
         return try {
@@ -948,6 +920,38 @@ class WeatherRepository(private val context: Context) {
     }
 
     companion object {
+    internal fun buildDayOutlookTips(
+        code: Int, high: Int, low: Int, pop: Int?, windMax: Int?, units: UnitSystem
+    ): List<WeatherTip> = buildList {
+        val isSnow = code in 71..77 || code in 85..86
+        val isRain = code in 51..67 || code in 80..82 || code in 95..99
+        // A second, more severe heat tier than buildTips()'s single "hot" threshold — genuine
+        // excess-heat/heatwave territory (roughly NWS Excessive Heat Warning range), warranting
+        // "stay indoors" rather than just "carry water", per user request to distinguish the two.
+        val veryHot = if (!units.isCelsius) high >= 100 else high >= 38
+        val hot = if (!units.isCelsius) high >= 86 else high >= 30
+        val cold = if (!units.isCelsius) (low <= 32 || high <= 41) else (low <= 0 || high <= 5)
+        val windy = if (units.isMph) (windMax ?: 0) >= 25 else (windMax ?: 0) >= 40
+        val mild = if (!units.isCelsius) high in 61..82 else high in 16..28
+
+        when {
+            isSnow -> add(WeatherTip("❄️", "Snow expected — plan for slippery, slow-going conditions if you're headed out.", TipTone.SNOW))
+            (pop ?: 0) >= 50 || (isRain && (pop == null || pop >= 40)) ->
+                add(WeatherTip("🌂", "Rain likely — pack an umbrella or raincoat if you'll be outdoors.", TipTone.RAIN))
+            // A rain code with a low chance (Miami, 2026-12-14: "Light showers", 18%) said "Rain
+            // likely" beside "18% chance". Under the 7-day badge's 40%, only "possible".
+            isRain -> add(WeatherTip("🌂", "Showers possible — worth keeping an umbrella handy.", TipTone.RAIN))
+        }
+        when {
+            veryHot -> add(WeatherTip("🥵", "Dangerous heat expected — stay indoors during peak hours, stay hydrated, and check on vulnerable neighbors.", TipTone.HOT))
+            hot -> add(WeatherTip("💧", "Hot conditions — stay hydrated, carry water, and take breaks in the shade.", TipTone.HOT))
+            cold -> add(WeatherTip("🧥", "Cold conditions — dress warmly in layers.", TipTone.COLD))
+        }
+        if (windy) add(WeatherTip("💨", "Windy conditions — secure loose outdoor items.", TipTone.WIND))
+        if (isEmpty() && code in 0..2 && mild) add(WeatherTip("😎", "Good conditions for outdoor plans.", TipTone.NICE))
+        if (isEmpty()) add(WeatherTip("🌤️", "No major weather concerns for this day.", TipTone.NEUTRAL))
+    }.take(2)
+
         private const val CACHE_TTL_MS = 30 * 60 * 1000L
 
         /**

@@ -55,7 +55,10 @@ object StatusNotificationText {
         val gusts = listOfNotNull(d.windGustKmh) + d.hourlyWindGust.take(HOURS_AHEAD + 1)
         val wind = gusts.maxOrNull()?.let { gust ->
             val kmh = windToKmh(gust.toFloat(), d.windUnit)
-            if (kmh >= WINDY_GUST_KMH) "${windAdvisory(kmh)}: gusts up to $gust ${d.windUnit}" else null
+            // "Very windy", not windAdvisory()'s top word "Strong gusts": that read "Strong gusts:
+            // gusts up to 46 mph" (seen on the Pixel, 2026-12-14).
+            val word = if (kmh >= 60f) "Very windy" else windAdvisory(kmh)
+            if (kmh >= WINDY_GUST_KMH) "$word: gusts up to $gust ${d.windUnit}" else null
         }
 
         val uv = d.hourlyUv.take(HOURS_AHEAD + 1).withIndex().maxByOrNull { it.value }

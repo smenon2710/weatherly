@@ -7,6 +7,19 @@ formerly named Weatherly.)*
 outstanding work. Sections below marked "Open" or "Pending" are kept for their investigation
 notes; the backlog is the current list.
 
+
+## versionCode 20 device checks (2026-12-14)
+
+Run on the Pixel 9 Pro (debug build), at the phone's font scale 1.3 with the app font set to JetBrains Mono, in dark theme and then light, using saved places picked from Open-Meteo for each case (Miami heavy rain, Chicago snow and very dry air, Juneau rain and snow, Mount Washington NH poor visibility). Places, units, font and theme were put back afterwards.
+
+**Passed:** the main screen and the new cards at 1.3 with JetBrains Mono (nothing cut off); heavy rain (Miami, 35.4 mm, wettest hour 13.5 mm/h: 0–15 mm scale with both dashed lines at 2.5 and 7.6, caption names heavy rain); inches (1.39 in, 1 in scale, lines at 0.1 and 0.3 in); snow (Chicago: snow-coloured card, cm scale with no rain lines, "Snowing now, easing around 2 AM tomorrow."); rain and snow together (Juneau: one mm scale, snow as melted water, caption says so); the very-dry flu caption in the Humidity sheet (3.6 g/kg) and the Illness sheet's dry-air pointer; the Illness card (Illinois Low, New Hampshire Moderate); Pressure "Falling quickly" (Mount Washington); the day sheet and Precipitation sheet in light theme; 30 dp cards and sheets in both themes; the status notification's rain line ("Raining now, easing around midnight.") and gusts line.
+
+**Fixed during the run:**
+- The status notification read "Strong gusts: gusts up to 46 mph" — `windAdvisory()`'s top word repeated "gusts". Gusts of 60 km/h and up now read "Very windy: gusts up to 46 mph" in the notification (the Wind tile keeps "Strong gusts"). Test added.
+- The day sheet said "Light showers. About 0.60 in of rain, 18% chance." over the tip "Rain likely — pack an umbrella" (Miami, Saturday): `buildDayOutlookTips()` said "likely" for any rain code whatever the chance. A rain code under the 7-day badge's 40% now gives "Showers possible — worth keeping an umbrella handy."; 50%+ on any code, or a rain code at 40%+ or with no chance figure, still says "likely". The function moved to `WeatherRepository`'s companion so it can be tested (`DayOutlookTipsTest`). Seen fixed on the phone.
+
+Smaller issues found are backlog item D1. Not seen: the Fog cause, the chance-only chart, the notification's UV/AQI/alert lines, C1's two chat paths, R1b and R5.
+
 ## Status
 
 ### Completed
