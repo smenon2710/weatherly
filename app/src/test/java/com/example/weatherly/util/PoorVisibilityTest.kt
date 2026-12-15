@@ -37,4 +37,10 @@ class PoorVisibilityTest {
         assertTrue(s, s.startsWith("Visibility is down to about 300 m in fog."))
         assertTrue(s, "headlights" in s)
     }
+
+    @Test fun `zero visibility reads as under the smallest step, not zero`() {
+        assertEquals("under 0.1 mi", PoorVisibility.distanceText(0.0, miles = true))
+        assertEquals("under 50 m", PoorVisibility.distanceText(0.0, miles = false))
+        assertEquals("0.1 mi", PoorVisibility.distanceText(160.0, miles = true))
+    }
 }

@@ -18,7 +18,13 @@ Run on the Pixel 9 Pro (debug build), at the phone's font scale 1.3 with the app
 - The status notification read "Strong gusts: gusts up to 46 mph" — `windAdvisory()`'s top word repeated "gusts". Gusts of 60 km/h and up now read "Very windy: gusts up to 46 mph" in the notification (the Wind tile keeps "Strong gusts"). Test added.
 - The day sheet said "Light showers. About 0.60 in of rain, 18% chance." over the tip "Rain likely — pack an umbrella" (Miami, Saturday): `buildDayOutlookTips()` said "likely" for any rain code whatever the chance. A rain code under the 7-day badge's 40% now gives "Showers possible — worth keeping an umbrella handy."; 50%+ on any code, or a rain code at 40%+ or with no chance figure, still says "likely". The function moved to `WeatherRepository`'s companion so it can be tested (`DayOutlookTipsTest`). Seen fixed on the phone.
 
-Smaller issues found are backlog item D1. Not seen: the Fog cause, the chance-only chart, the notification's UV/AQI/alert lines, C1's two chat paths, R1b and R5.
+Smaller issues found (D1) were fixed the same day:
+- **Chance labels touching** at font scale 1.3 ("100% 88%", Juneau): `ChanceRow` now places the highest chances first and leaves out any label that would touch one already placed.
+- **The 0.1 in dashed line had no number:** its label lost to "0". `PrecipScaleChart` now draws line labels before "0", so "0" is the one left out when they collide.
+- **Humidity 94% vs. the chart's "Now 85 %":** the chart's first value was the hour slot and the big number Open-Meteo's 15-minute current reading. The chart's Now is now the current reading, as in the hourly strip (R8). `MetricBarChart` also writes "85%", not "85 %".
+- **"94% · Dry air"** on cold days: the dew-point word is "Dry air" only under 60% relative humidity; above that it is "Not muggy", and the sheet says "the air isn't muggy".
+- **"0.0 mi" visibility** (Open-Meteo reports 0 m inside cloud): `PoorVisibility.distanceText` gives "under 0.1 mi" / "under 50 m", and the sentence reads "Visibility is under 0.1 mi in rain."
+Tests: `PoorVisibilityTest`; the rest are layout and wording. Not yet seen on the phone (it was locked). Not seen: the Fog cause, the chance-only chart, the notification's UV/AQI/alert lines, C1's two chat paths, R1b and R5.
 
 ## Status
 

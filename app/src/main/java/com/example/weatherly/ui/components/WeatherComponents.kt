@@ -885,7 +885,11 @@ private fun MetricBarChart(
     if (values.size < 2) return
     val mn = values.min()
     val mx = values.max()
-    val unitSuffix = if (chart.unit.isBlank()) "" else " ${chart.unit}"
+    val unitSuffix = when {
+        chart.unit.isBlank() -> ""
+        chart.unit == "%" -> "%"   // "85%", like the big value above, not "85 %"
+        else -> " ${chart.unit}"
+    }
     val textSec = TextSecondary
     val guide = textSec.copy(alpha = 0.25f)
     val top = if (fromZero) maxOf(mx, 1f) else mx
@@ -1924,7 +1928,9 @@ private fun buildMetricTiles(d: WeatherData): List<MetricTileData> = buildList {
     val dewC = d.dewPointC?.let { toCelsius(it, metric) }
     val humidityShortAdvisory = when {
         dewC == null -> null
-        dewC < 10 -> "Dry air"
+        // A low dew point beside 94% on a cold day read "94% · Dry air" (Chicago, 2026-12-14):
+        // true of the moisture, but it looks like a contradiction. Only "Dry air" under 60%.
+        dewC < 10 -> if ((d.humidity ?: 0) < 60) "Dry air" else "Not muggy"
         dewC < 15 -> "Comfortable"
         dewC < 18 -> "Slightly humid"
         dewC < 21 -> "Muggy"
@@ -1946,11 +1952,17 @@ private fun buildMetricTiles(d: WeatherData): List<MetricTileData> = buildList {
         listOfNotNull(
             d.cloudCoverPct?.let { "Cloud cover is $it%." },
             humidityShortAdvisory?.let {
-                val feel = if (it == "Dry air") "dry" else it.lowercase()
-                "Right now the air feels $feel — the lower the dew point, the drier it feels."
+                val feels = when (it) {
+                    "Dry air" -> "feels dry"
+                    "Not muggy" -> "isn't muggy"
+                    else -> "feels ${it.lowercase()}"
+                }
+                "Right now the air $feels — the lower the dew point, the drier it feels."
             }
         ).joinToString(" ").ifEmpty { "Relative humidity is ${d.humidity ?: 0}%." },
-        chart(d.hourlyHumidity, "%"),
+        // "Now" is the current reading, like the hourly strip's Now cell (R8): the hour slot can
+        // differ from Open-Meteo's 15-minute current value (94% vs. "Now 85%", 2026-12-14).
+        chart(d.hourlyHumidity.mapIndexed { i, v -> if (i == 0) d.humidity ?: v else v }, "%"),
         gaugeFraction = d.humidity?.let { it / 100f },
         advisory = humidityShortAdvisory))
     // Only when visibility is poor (V6, versionCode 20): "15 mi" is a non-event almost every day.
@@ -2777,9 +2789,11 @@ private fun PrecipScaleChart(o: PrecipOutlook.Outlook, accent: Color) {
             drawText(t, topLeft = Offset(axisPx - 6.dp.toPx() - t.size.width,
                 (y - t.size.height / 2f).coerceIn(0f, size.height - t.size.height)))
         }
+        // Line labels before "0": the baseline reads as zero anyway, a dashed line without its
+        // number doesn't (the 0.1 in line, 2026-12-14).
         label(topText, plotTop)
-        label(zeroText, plotBottom)
         lines.forEachIndexed { k, v -> label(lineTexts[k], yOf(v)) }
+        label(zeroText, plotBottom)
 
         if (dayChangeI != null && dayChangeI < n) {
             val x = axisPx + dayChangeI * (barW + gap) - gap / 2f
@@ -2815,11 +2829,20 @@ private fun ChanceRow(chances: List<Int>, idxs: List<Int>, accent: Color, modifi
         val w = constraints.maxWidth
         val placeables = measurables.map { it.measure(constraints.copy(minWidth = 0)) }
         val h = placeables.maxOfOrNull { it.height } ?: 0
+        val xs = placeables.mapIndexed { k, pl ->
+            val center = (idxs[k] + 0.5f) / n * w
+            (center - pl.width / 2f).roundToInt().coerceIn(0, (w - pl.width).coerceAtLeast(0))
+        }
+        // At large text sizes neighbouring labels can touch ("100% 88%", Juneau at font scale
+        // 1.3): place the highest chances first and leave out any label that would touch one.
+        val minGap = 4.dp.roundToPx()
+        val kept = mutableListOf<Int>()
+        placeables.indices.sortedByDescending { chances[idxs[it]] }.forEach { k ->
+            val l = xs[k] - minGap; val r = xs[k] + placeables[k].width + minGap
+            if (kept.none { j -> xs[j] < r && xs[j] + placeables[j].width > l }) kept += k
+        }
         layout(w, h) {
-            placeables.forEachIndexed { k, pl ->
-                val center = (idxs[k] + 0.5f) / n * w
-                pl.place((center - pl.width / 2f).roundToInt().coerceIn(0, (w - pl.width).coerceAtLeast(0)), 0)
-            }
+            kept.forEach { k -> placeables[k].place(xs[k], 0) }
         }
     }
 }
