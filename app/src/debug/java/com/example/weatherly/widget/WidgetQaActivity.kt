@@ -20,11 +20,11 @@ import java.io.FileOutputStream
 
 /**
  * Debug-only QA harness: hosts [WeatherWidget] itself (bypassing the launcher's drag/drop widget
- * picker, which has proven unreliable to drive via adb in this environment) and renders each
- * declared size breakpoint — plus a couple of "real host bigger than the declared breakpoint"
- * cases the widget's own code comments flag as unverified — to PNG files under
- * getExternalFilesDir/widget_qa for a real pixel-level visual check. Launch with:
- *   adb shell am start -n com.example.weatherly/.widget.WidgetQaActivity
+ * picker, which has proven unreliable to drive via adb in this environment) and renders it at
+ * each size in [tiers] to PNG files under getExternalFilesDir/widget_qa for a pixel-level visual
+ * check. It draws text in the system font, not the launcher's, so also look at the real home
+ * screen. Launch with the screen on (takes about two minutes):
+ *   adb shell am start -n io.github.smenon2710.skyspeak.debug/com.example.weatherly.widget.WidgetQaActivity
  * Never included in release builds (this whole source set is debug-only).
  */
 class WidgetQaActivity : Activity() {
