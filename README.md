@@ -21,7 +21,7 @@ in-app donation link supports the developer if you'd like to.
 - A tap-to-open forecast briefing in plain language: temperature, sky, precipitation, active alerts, and how tomorrow compares with today — generated on-device, no AI call
 - A round 24-hour daylight dial showing where you are in the day and the time to sunset or sunrise, with a week of sunrise, sunset and day-length times (and whether days are getting longer or shorter) one tap away
 - Today's high/low tide times for US coastal locations (NOAA CO-OPS, no API key)
-- Home-screen widget with size-aware layouts, chrono-dynamic content (morning/daytime/night), and Material You dynamic colors
+- Home-screen widget in three sizes modelled on Apple Weather's — small (temperature and the forecast insight), medium (plus five days) and large (plus the next six hours) — in the app's own sky colours, light or dark
 - Automatic location via FusedLocationProvider + on-device reverse geocoding
 - An uncluttered top: tap the place name to switch places; chat is a floating button that steps aside while you scroll
 - Pull-to-refresh, plus quiet auto-refresh on resume and every 30 minutes

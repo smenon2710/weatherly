@@ -60,8 +60,10 @@
             </intent-filter>
         </receiver>
 
+        <!-- One entry per size in the widget picker; all three show the same WeatherWidget. -->
         <receiver
             android:name=".widget.WeatherWidgetReceiver"
+            android:label="@string/widget_small"
             android:exported="true">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
@@ -69,6 +71,28 @@
             <meta-data
                 android:name="android.appwidget.provider"
                 android:resource="@xml/weather_widget_info" />
+        </receiver>
+        <receiver
+            android:name=".widget.WeatherWidgetMediumReceiver"
+            android:label="@string/widget_medium"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/weather_widget_medium_info" />
+        </receiver>
+        <receiver
+            android:name=".widget.WeatherWidgetLargeReceiver"
+            android:label="@string/widget_large"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/weather_widget_large_info" />
         </receiver>
     </application>
 </manifest>

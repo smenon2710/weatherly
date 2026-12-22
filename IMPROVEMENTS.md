@@ -2624,3 +2624,85 @@ The status notification now shows the current condition's glyph (rain, snow, moo
 Then checked for every condition with a debug-only `NotificationQaActivity` (`app/src/debug/`), which draws the real `WeatherNotifier.conditionIcon()` for 27 day codes and 12 night codes on a light and a dark notification-coloured card (saved to `<external files>/notification_qa/icons.png`; `--ez post true` posts them as test notifications, `--ez clear true` removes them). Dark shade: all fine. Light shade: the widget palette's near-white cloud (`#ECEFF1`) and fog nearly vanished — Overcast was invisible, rain and snow showed only drops. Added `VividOnLightGlyphColors` (cloud `#8A9BA8`, fog `#90A4AE`, snow `#29B6F6`; sun, rain, bolt and moon unchanged), picked by the phone's dark/light setting when the notification is posted (a theme switch shows from the next update). Re-run on the Pixel: all 39 clear on both. Not yet seen: the posted notifications in the real shade, and the 30-minute worker posting one.
 
 Follow-up the same day: `lint` failed on `NotificationQaActivity` writing the sheet PNG on the main thread (`ThreadConstraint`, error severity, debug source set only); the write now runs on a background thread (`d02fc54`). `lint` 0 errors, `bundleRelease` builds.
+
+---
+
+## Completed — Home-Screen Widget Redesigned: Three Sizes in the App's Own Colours (2026-12-21, for versionCode 20)
+
+**Asked for:** the widget looked basic and unstructured, and at night it showed tomorrow's high and
+low. The user asked for content and layout modelled on the best weather widgets, Apple Weather's in
+particular (screenshots of the Mac's small, medium and large Weather widgets), with only three
+sizes, without leaving the app's light and dark theme.
+
+**Done (`widget/WeatherWidget.kt`, rewritten; `WidgetRendering.kt`):**
+- Three sizes replace six (2×1, 2×2, 2×4, 4×1, 4×2, 5×5), and the morning/daytime/night switching
+  is gone: the widget always shows now.
+  - **Small (2×2):** ➤ city, the current temperature, the insight line.
+  - **Medium (4×2):** the same on the left; five days on the right (weekday, glyph, low, range
+    bar, high; today's bar has a now-dot).
+  - **Large (4×4):** city, temperature, glyph, condition, H/L; then, between dividers, the
+    insight, the next six hours and four days from tomorrow.
+- The insight line is the app's forecast-insight pill (top day insight, else the comparison with
+  yesterday), or an active NWS alert in its severity colour.
+- Colours come from the app, not the wallpaper's Material You accent: the hero's sky
+  (`skyColor()`) fading into the theme background, hero text colours, and the in-app 7-day range
+  bar's `tempColor()` gradient. It follows the app's Light/Dark/System setting, and a theme change
+  updates the widget at once. On a dark light-theme sky the gradient stops 25% of the way to cream,
+  so the light text holds its contrast to the bottom.
+- `weather_widget_info.xml`: at least 2×2 (`minHeight`/`minResizeHeight` 110dp).
+- `WidgetQaActivity`'s sizes are now the three nominal sizes, Pixel-sized frames and odd
+  placements.
+
+**Checked:** `assembleDebug`, `test` (218/218), `lint` (no errors; one new `UseKtx` style warning
+in `renderRangeBarBitmap`). Rendered in `WidgetQaActivity` on the Pixel 9 Pro (font scale 1.3) in
+dark theme and, by switching the debug app's theme setting, light theme, at night at Franklin
+Township. Two layout bugs found that way and fixed: the medium widget's five-day column got no
+width (a `fillMaxSize` in a weighted column overrides the weight), and "Today" didn't fit, so the
+list uses weekday names as Apple's does. At the 110dp minimum with large text the small widget
+has no room for the insight line; at a Pixel's real 2×2 size it does. Not yet placed on a real
+home screen — see the backlog.
+
+### Follow-up the same day: cropping on the phone fixed
+
+**Reported:** on the phone the small and medium widgets were badly cropped. The home screen
+showed why: the user's launcher (Onyx) draws widget text in a monospace font, much wider than the
+system font the preview screen uses, and the phone's text size is 1.3×. The fixed font sizes and
+column widths didn't fit: highs read "1…", lows "-…", and the city and insight were cut off.
+
+**Fix:** `SizeMode.Exact`, so the widget knows its real size (379×168dp for Onyx's full-width
+medium), and `widget/WidgetFit.kt`, which picks the layout and scales every font and icon by one
+factor to fit, using monospace-safe text widths and line heights measured on the Pixel. Below 80%
+it shows fewer days, hours or insight lines instead. The medium widget's day list now gets the
+width its rows need instead of half; at 250dp wide an even split had shrunk the text to 60%.
+
+**Checked:** `test` (226/226, including 8 new `WidgetFitTest` cases), and on the Pixel: the
+medium widget on the real home screen in the monospace font now shows the city, temperature,
+three insight lines and all five days with both temperatures in full. `WidgetQaActivity`
+renders of every size (2×2 at 110 and 170dp, 4×2 at 250 and 350dp wide, 5×2, 4×3, 4×4 at 250
+and 350dp) show no cropped text; the tightest sizes show fewer rows (4×4 at 250dp with text
+1.3×: five hours, two days). Three rounds of measuring were needed — the first height estimates
+were 20–45% low. Known limit: a long word can still break mid-word in a narrow column (4×3:
+"temper / atures"). The small size hasn't been re-checked on the real home screen.
+
+### Follow-up: bigger numbers and icons, "Today", three picker entries
+
+**Reported:** the small widget wasn't legible — the temperature, the high/low and the condition
+icons should be bigger; the medium list labelled today "Mon", which reads as another day; and the
+widget picker offered only one entry, so every widget arrived as 2×2 and had to be resized.
+
+**Done:**
+- The small widget is now city, a 48sp temperature with the condition icon (40dp) beside it,
+  and today's H/L at 15sp; the insight sentence shows only when there's room. The medium widget
+  has the icon beside its 44sp temperature; day rows are 14sp with 21dp icons; the large
+  widget's hours have 24dp icons and 15sp temperatures. `WidgetFit` drops the insight first,
+  then the small widget's H/L, then its icon, before shrinking text past 80%.
+- The medium list's first row says "Today" (room is reserved for five characters).
+- Three receivers, each with its own provider XML (2×2, 4×2, 4×4) and picker label ("Weather ·
+  small/medium/large"); all host the same `WeatherWidget`. `dumpsys appwidget` lists all three.
+- In a medium left column too narrow for about ten characters the insight is left out — it was
+  breaking mid-word.
+
+**Checked:** `test` (226/226), and `WidgetQaActivity` renders on the Pixel of every size. Not
+yet seen: the three entries in the Onyx launcher's picker, and the new sizes on the real home
+screen.
+

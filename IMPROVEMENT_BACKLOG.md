@@ -37,6 +37,7 @@ Still open:
 | C1 | **On-device chat: two paths not yet seen on a screen** (2026-12-06). PREPARING (Nano downloading) and OWN_KEY are unit-tested for the choice only. C1(c) is fixed (see `IMPROVEMENTS.md`). | `ChatViewModel` | Check both before release where a phone allows it. |
 | — | **Device checks still open after the 2026-12-14 run** (results in `IMPROVEMENTS.md`, "versionCode 20 device checks"): the Visibility card's Fog cause (no fog code anywhere checked that night); the chance-only Precipitation chart; the status notification's UV, AQI and alert lines (only rain and gusts were showing); the chat's new data over many runs and through OpenRouter. | — | Watch for these in testing. |
 | — | **Status notification icon (2026-12-15) not yet seen in the real shade**, nor posted by the 30-minute worker; all 39 icons were checked on light and dark cards by `NotificationQaActivity` (see `IMPROVEMENTS.md`). | — | Post the test set (`--ez post true`) and look at it in light and dark theme. |
+| — | **New widget (2026-12-21): partly seen on the real home screen.** The medium size was checked on the Pixel's Onyx launcher after the cropping fix; the other sizes only in `WidgetQaActivity` (see `IMPROVEMENTS.md`). Not yet seen: the three picker entries (small/medium/large) in the Onyx launcher, the bigger small layout on the home screen, the large size on the home screen, a light-theme daytime sky (dark text on pastel), an active alert in the insight line, and the ↻ refresh. | — | Add each size to the home screen in daytime and at night. |
 | — | **Not yet seen on a screen:** the "Couldn't check weather alerts right now" line (R1b) needs NWS to fail while the forecast loads; the R5 animation fix only shows after days of uptime. | — | Watch for both in testing. |
 
 **Release readiness, checked 2026-12-15** against `main` at `d02fc54`: no known bug is left unfixed
@@ -46,7 +47,7 @@ nags and the known `BatteryLife`) and `bundleRelease` all pass. Still to do befo
 1. Bump `app/build.gradle.kts` to versionCode 20 / versionName 1.0.19 (still 19 / 1.0.18).
 2. Write the versionCode 20 release notes (Play's 500-character limit): °C · mph units, the card and
    sheet redesign (V1–V7), Illness activity (CDC), the status notification's detail and condition
-   icon, the one-chart Precipitation sheet, the 7-day day sheet, 30dp corners.
+   icon, the one-chart Precipitation sheet, the 7-day day sheet, 30dp corners, the new widget.
 3. Build the release, `jarsigner -verify`, sanity-install. The Pixel has only the debug app now, so
    the release build installs without a signature clash — uninstall it afterwards so it doesn't block
    the Play Store copy.
@@ -154,7 +155,6 @@ illness activity (US only) → moon (+ visibility when poor) → tides.
 | Share current weather (#30) | Share button in the header; plain-text summary via `ACTION_SEND`. No new dependency. | Half a day |
 | In-app review prompt (#35, remainder) | The Settings "Rate on Google Play" link exists. Still open: the Play In-App Review API, triggered after a good interaction. | Half a day |
 | Play Store screenshot overlays (#34) | Short text callouts on the screenshots; asset work only. | Half a day |
-| TALL widget blank space | TALL still shows empty space at its nominal size; XLARGE was fixed (B27), the others weren't. Margins are tight, so check for clipping. | Half a day |
 | More local advice intents | Cycling, gardening, outdoor events in `WeatherAdvisor`. | 1 day |
 | Onboarding walkthrough (#33) | 2–3 first-launch screens (chat, widget, notifications), skippable, "seen" flag in `PreferencesStore`. | 1–2 days |
 | Daily digest notification | One morning notification with high/low and the top tip. Deliberately left out of the first notifications release. | 1–2 days |

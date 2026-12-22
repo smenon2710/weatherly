@@ -76,3 +76,53 @@ fun renderGradientBitmap(topColor: Color, bottomColor: Color, widthPx: Int, heig
     canvas.drawRect(0f, 0f, widthPx.toFloat(), heightPx.toFloat(), paint)
     return bitmap
 }
+
+/**
+ * The 5-day list's temperature bar, drawn like the in-app 7-day card's `TempRangeBar`: a faint
+ * track spanning [weekMin]..[weekMax], the day's [low]..[high] segment in the same cool-to-warm
+ * `tempColor()` gradient, and, for today, a dot at [current]. Glance can't draw on a Canvas, so
+ * it is a small bitmap shown with `ContentScale.FillBounds`; draw it near its shown aspect ratio
+ * (about 12:1) so the round ends don't stretch noticeably.
+ */
+fun renderRangeBarBitmap(
+    low: Int,
+    high: Int,
+    weekMin: Int,
+    weekMax: Int,
+    current: Int?,
+    metric: Boolean,
+    track: Color,
+    dot: Color,
+    widthPx: Int,
+    heightPx: Int,
+): Bitmap {
+    val bitmap = Bitmap.createBitmap(widthPx.coerceAtLeast(1), heightPx.coerceAtLeast(1), Bitmap.Config.ARGB_8888)
+    val canvas = android.graphics.Canvas(bitmap)
+    val w = widthPx.toFloat()
+    val h = heightPx.toFloat()
+    val barH = h * 0.8f
+    val top = (h - barH) / 2f
+    val r = barH / 2f
+    val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+    paint.color = track.toArgb()
+    canvas.drawRoundRect(0f, top, w, top + barH, r, r, paint)
+    val range = (weekMax - weekMin).coerceAtLeast(1).toFloat()
+    val x1 = ((low - weekMin) / range * w).coerceIn(0f, w)
+    val x2 = ((high - weekMin) / range * w).coerceIn(0f, w)
+    val end = maxOf(x2, x1 + barH).coerceAtMost(w)
+    val start = minOf(x1, end - barH).coerceAtLeast(0f)
+    paint.shader = LinearGradient(
+        start, 0f, end, 0f,
+        com.example.weatherly.ui.components.tempColor(com.example.weatherly.ui.components.toCelsius(low, metric)).toArgb(),
+        com.example.weatherly.ui.components.tempColor(com.example.weatherly.ui.components.toCelsius(high, metric)).toArgb(),
+        Shader.TileMode.CLAMP,
+    )
+    canvas.drawRoundRect(start, top, end, top + barH, r, r, paint)
+    paint.shader = null
+    if (current != null) {
+        val cx = ((current - weekMin) / range * w).coerceIn(h / 2f, w - h / 2f)
+        paint.color = dot.toArgb()
+        canvas.drawCircle(cx, h / 2f, h / 2f, paint)
+    }
+    return bitmap
+}

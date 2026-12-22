@@ -45,33 +45,17 @@ class WidgetQaActivity : Activity() {
     // added. If the margin fix works, each of these should now render its own intended layout
     // instead of falling back to a smaller one.
     private val tiers = listOf(
-        Tier("1_small", 110, 50, 110, 50),
-        Tier("2_medium", 110, 110, 110, 110),
-        Tier("3_tall", 110, 220, 110, 220),
-        Tier("4_wide", 250, 50, 250, 50),
-        Tier("5_large", 250, 110, 250, 110),
-        Tier("6_xlarge", 300, 250, 300, 250),
-        // Real host frame bigger than the matched breakpoint's nominal size.
-        Tier("7_xlarge_oversized_host", 300, 250, 400, 340),
-        Tier("8_tall_oversized_host", 110, 220, 140, 340),
-        Tier("9_medium_oversized_host", 110, 110, 160, 170),
-        // The TRUE tightest real host each tier can still be matched at — nominal minus MARGIN
-        // (16dp) on both dimensions (see the MARGIN comment above WeatherWidget.kt's breakpoint
-        // consts). Plus binary-search probes across LARGE's real window between "too tight,
-        // downgrades to SMALL" and "comfortable" — this whole window used to render either
-        // visibly clipped (missing hourly temps) or completely blank at some real sizes; fixed by
-        // making HourlyStrip's icon+temp share one line instead of stacking separately
-        // (B28 in IMPROVEMENTS.md, 2026-08-20). Kept here permanently so this real-size gap in
-        // coverage — the original tiers above only test generous or exact-nominal sizes, never
-        // this narrow real window — doesn't silently reopen.
-        Tier("10_medium_tight", 94, 94, 94, 94),
-        Tier("11_tall_tight", 94, 204, 94, 204),
-        Tier("12_wide_tight", 234, 34, 234, 34),
-        Tier("13_large_tight", 234, 94, 234, 94),
-        Tier("14_xlarge_tight", 284, 234, 284, 234),
-        Tier("15_large_probe_a", 240, 98, 240, 98),
-        Tier("16_large_probe_b", 244, 102, 244, 102),
-        Tier("17_large_probe_c", 248, 106, 248, 106),
+        Tier("1_small", 110, 110, 110, 110),
+        Tier("2_medium", 250, 110, 250, 110),
+        Tier("3_large", 250, 250, 250, 250),
+        // Typical Pixel launcher frames, bigger than the nominal sizes.
+        Tier("4_small_pixel", 170, 170, 170, 170),
+        Tier("5_medium_pixel", 350, 170, 350, 170),
+        Tier("6_large_pixel", 350, 360, 350, 360),
+        // Odd placements: 2×4 gets the small layout, 4×3 the medium one, 5×2 the medium one.
+        Tier("7_tall_2x4", 110, 250, 110, 250),
+        Tier("8_4x3", 250, 180, 250, 180),
+        Tier("9_wide_5x2", 320, 110, 320, 110),
     )
 
     override fun onCreate(savedInstanceState: Bundle?) {

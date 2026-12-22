@@ -1,3 +1,10 @@
 <resources>
     <string name="app_name">SkySpeak</string>
+    <!-- Widget picker entries (one per size) -->
+    <string name="widget_small">Weather · small</string>
+    <string name="widget_medium">Weather · medium</string>
+    <string name="widget_large">Weather · large</string>
+    <string name="widget_small_description">Temperature, condition and today\'s high and low</string>
+    <string name="widget_medium_description">Now, plus the next five days</string>
+    <string name="widget_large_description">Now, the next hours and the coming days</string>
 </resources>

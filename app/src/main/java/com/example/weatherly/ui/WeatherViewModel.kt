@@ -241,6 +241,8 @@ class WeatherViewModel(app: Application) : AndroidViewModel(app) {
     fun setThemePreference(preference: ThemePreference) {
         _themePreference.value = preference
         prefs.setThemePreference(preference)
+        // The widget follows the app's Light/Dark/System choice.
+        viewModelScope.launch { WeatherWidget().updateAll(getApplication()) }
     }
 
     fun setAppFont(font: AppFont) {

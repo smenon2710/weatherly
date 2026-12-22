@@ -177,7 +177,7 @@ val Teal = Color(0xFF6FA39B)    // muted teal
 // Celsius — callers must convert to true Celsius first (see WeatherAdvisor.toC for the same
 // pattern) or a Fahrenheit reading skews uniformly into the "hot" bucket, making the whole 7-day
 // range bar read reddish-orange in °F and yellowish in °C for the exact same real temperatures.
-private fun tempColor(celsius: Int): Color = when {
+internal fun tempColor(celsius: Int): Color = when {
     celsius <= 0 -> Color(0xFF7FA8C9)
     celsius <= 8 -> Color(0xFF8FB6C2)
     celsius <= 15 -> Color(0xFF93B58C)
@@ -188,7 +188,7 @@ private fun tempColor(celsius: Int): Color = when {
 
 
 
-private fun toCelsius(v: Int, metric: Boolean): Int =
+internal fun toCelsius(v: Int, metric: Boolean): Int =
     if (metric) v else ((v - 32) * 5.0 / 9.0).roundToInt()
 
 /**
